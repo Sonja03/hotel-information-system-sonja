@@ -21,12 +21,6 @@ export const AboutAppScreen = () => {
       content: (
         <View>
           <View className="flex-row items-center gap-3 mb-1">
-            <Icon name="CircleCheckBig" size={14} color={Colors.textPrimary} />
-           <Text style={styles.accordionText}>
-              {t('aboutApp.accordion.content_fiscalization')}
-            </Text>
-          </View>
-          <View className="flex-row items-center gap-3 mb-1">
             <Icon name="CalendarDays" size={14} color={Colors.textPrimary} />
             <Text style={styles.accordionText}>
               {t('aboutApp.accordion.content_reservations')}

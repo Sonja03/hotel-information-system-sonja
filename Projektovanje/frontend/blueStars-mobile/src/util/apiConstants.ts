@@ -123,23 +123,9 @@ export const API_URLS = {
         getById: (id: number) => `${API_BASE_URL}/apartment-types/${id}`,
     },
 
-    damageWorkflows: {
-        list: (apartmentId: number) => `${API_BASE_URL}/apartments/${apartmentId}/damages`,
-        detail: (apartmentId: number, damageId: number) =>
-            `${API_BASE_URL}/apartments/${apartmentId}/damages/${damageId}`,
-        attachments: (apartmentId: number, damageId: number) =>
-            `${API_BASE_URL}/apartments/${apartmentId}/damages/${damageId}/attachments`,
-    },
-
 	tasks: {
 		list: `${API_BASE_URL}/tasks`,
 	},
-
-    operationalExpenses: {
-        categories: `${API_BASE_URL}/expense-categories`,
-        list: `${API_BASE_URL}/expenses`,
-        detail: (expenseId: number) => `${API_BASE_URL}/expenses/${expenseId}`,
-    },
 
 	settings: {
 		registerError: `${API_BASE_URL}/settings/register-error`

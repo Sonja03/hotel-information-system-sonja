@@ -72,25 +72,11 @@
       "reservations": "Reservations",
       "apartments": "Apartments",
       "tasks": "Tasks",
-      "expenses": "Expenses",
-      "damages": "Damages",
       "workforce": "Attendance and leave"
     },
     "error": {
       "title": "Dashboard is unavailable",
       "description": "We could not load today's operational data. Please try again."
-    }
-  },
-  "agentFeatures": {
-    "description": "This area will be available in a following mobile update.",
-    "backHome": "Back to home",
-    "features": {
-      "apartments": "Apartments",
-      "reservations": "Reservations",
-      "tasks": "Tasks",
-      "expenses": "Operational expenses",
-      "damages": "Damages",
-      "notifications": "Notifications"
     }
   },
   "apartmentCatalog": {
@@ -257,7 +243,7 @@
     "type": { "PAYMENT": "Payment", "CORRECTION": "Correction", "REVERSAL": "Reversal", "REFUND": "Refund" },
     "refunds": { "action": "Record refund", "title": "Refund for payment #{{id}}", "hint": "Enter the amount returned to the guest and the reason for the refund.", "due": "Refund due to guest", "success": "Refund recorded.", "error": "The refund could not be recorded." },
     "methods": { "label": "Payment method", "CASH": "Cash", "CARD": "Card", "BANK_TRANSFER": "Bank transfer", "OTHER": "Other" },
-    "forms": { "recordTitle": "Record payment", "correctionTitle": "Correct payment #{{id}}", "reversalTitle": "Reverse payment #{{id}}", "recordHint": "This adds a new immutable payment entry. The server confirms the final balance.", "correctionHint": "Enter a signed adjustment amount. A correction is append-only and requires a reason.", "reversalHint": "Reversal appends a negative entry for the remaining effect of this original payment. This cannot be undone here.", "amount": "Amount", "signedAmount": "Signed amount", "reference": "Reference (optional)", "note": "Note (optional)", "reason": "Reason" },
+    "forms": { "recordTitle": "Record payment", "correctionTitle": "Correct payment #{{id}}", "reversalTitle": "Reverse payment #{{id}}", "recordHint": "Enter the amount the hotel has already received.", "correctionHint": "Enter a signed adjustment amount. A correction is append-only and requires a reason.", "reversalHint": "Reversal appends a negative entry for the remaining effect of this original payment. This cannot be undone here.", "amount": "Amount", "signedAmount": "Signed amount", "reference": "Reference (optional)", "note": "Note (optional)", "reason": "Reason" },
     "validation": { "recordAmount": "Enter a positive amount with at most two decimal places.", "exceedsOutstanding": "The amount cannot exceed the displayed outstanding balance.", "referenceOrNote": "Reference can have at most 100 characters and note at most 300 characters.", "correctionAmount": "Enter a non-zero signed amount with at most two decimal places.", "reason": "Enter a reason of up to 300 characters." },
     "confirm": { "recordTitle": "Confirm payment", "recordMessage": "Record a payment of {{amount}}?", "correctionTitle": "Confirm correction", "correctionMessage": "Append correction {{amount}} to original payment #{{id}}?", "reversalTitle": "Confirm reversal", "reversalMessage": "Reverse original payment #{{id}}? This appends an irreversible ledger entry." },
     "success": { "record": "Payment recorded. The summary and ledger were refreshed.", "correction": "Correction recorded. The summary and ledger were refreshed.", "reversal": "Reversal recorded. The summary and ledger were refreshed." },
@@ -649,10 +635,7 @@
   "dashboard": {
     "navigation": {
       "apartmentsTitle": "Apartments",
-      "expensesTitle": "Expenses",
-      "tasksTitle": "Tasks",
-      "damagesTitle": "Damages",
-      "damages": "Damages"
+      "tasksTitle": "Tasks"
     }
   },
   "menu": {
@@ -675,8 +658,6 @@
       "apartments": "Apartments",
       "reservations": "Reservations",
       "tasks": "Tasks",
-      "expenses": "Expenses",
-      "damages": "Damage reports",
       "settings": "Settings",
       "aboutApp": "About App",
       "logout": "Log Out"
@@ -750,7 +731,6 @@
       "appVersion": "App Version",
       "team": "Development Team",
       "contact": "Contact & Support",
-      "content_fiscalization": "Demo receipt (not a fiscal receipt)",
       "content_reservations": "Reservation management",
       "content_multiLang": "Multi-language support",
       "content_platforms": "Available for Android and iOS",
@@ -920,26 +900,6 @@
       "leaveTitle": "Leave request", "leaveHint": "The period is [start, end). Managers decide on submitted requests in their application.", "leaveReasonValidation": "Enter a reason of up to 300 characters.", "leavePeriodValidation": "Choose an end after the start.", "submitLeave": "Submit leave request", "leaveError": "The leave request could not be submitted.", "leaveHistory": "Leave history", "loadingLeave": "Loading leave history…", "leaveLoadError": "Leave history could not be loaded.", "leaveEmptyTitle": "No leave requests", "leaveEmptyDescription": "Your requests and their decisions will appear here.", "cancelLeave": "Cancel leave request", "decisionReason": "Decision reason", "decidedAt": "Decided at",
       "claim": "Claim task", "claimTitle": "Claim this task?", "claimDescription": "Confirm atomic claim of this compatible task.", "confirmClaim": "Claim task", "claimUnavailable": "This task cannot be claimed while your availability is {{status}}.", "claimConflict": "The task was claimed by another worker or your availability changed. Server state was refreshed.", "start": "Start task", "block": "Block task", "resume": "Resume task", "complete": "Complete task", "actionError": "The task action could not be completed.", "cleaningHint": "Starting cleaning changes the apartment from Dirty to Cleaning; completing it changes the apartment to Ready.", "blockTitle": "Block task", "blockDescription": "Enter the reason why this task is blocked.", "confirmBlock": "Block task", "completeTitle": "Complete task?", "completeDescription": "Confirm completion. The server remains authoritative for task and apartment state.", "confirmComplete": "Complete task"
     }
-  },
-  "expenseWorkflow": {
-    "common": { "loading": "Loading…", "errorTitle": "Something went wrong", "retry": "Try again", "cancel": "Cancel", "notAvailable": "Not available", "currency": "BAM" },
-    "list": {
-      "title": "Operational expenses", "subtitle": "Hotel expenses recorded by reception.", "create": "New expense", "period": "Period", "dateFrom": "From date", "dateTo": "To date", "category": "Category", "allCategories": "All categories", "voided": "Record status", "voidedFilter": { "active": "Not voided", "voided": "Voided", "all": "All records" }, "reset": "Reset filters", "open": "Open expense {{name}}", "loadMore": "Load more", "invalidPeriod": "Enter valid dates and make sure the start is not after the end.", "loading": "Loading expenses…", "loadError": "Expenses could not be loaded.", "emptyTitle": "No expenses", "empty": "No operational expenses have been recorded.", "emptyFiltered": "No expenses match these filters."
-    },
-    "create": {
-      "title": "Record expense", "hint": "A recorded expense cannot be edited or deleted.", "loadingCategories": "Loading active categories…", "categoriesError": "Active expense categories could not be loaded.", "category": "Category", "noCategories": "There are no active expense categories available.", "name": "Name", "namePlaceholder": "For example, laundry supplies", "description": "Description (optional)", "descriptionPlaceholder": "Add a useful note", "amount": "Amount", "date": "Expense date", "review": "Review expense", "confirmTitle": "Record this expense?", "confirmHint": "Check the details before sending. This action is recorded permanently.", "submit": "Record expense", "submitError": "The expense could not be recorded."
-    },
-    "validation": { "category": "Choose an active category.", "name": "Enter a name of up to 120 characters.", "description": "The description can contain at most 1000 characters.", "amount": "Enter an amount from 0.01 with at most 12 whole digits and 2 decimal places.", "date": "Enter a valid expense date that is not in the future." },
-    "detail": { "title": "Expense details", "invalid": "The expense identifier is invalid.", "loading": "Loading expense details…", "loadError": "Expense details could not be loaded.", "voided": "Voided", "active": "Not voided", "category": "Category", "amount": "Amount", "date": "Expense date", "author": "Recorded by", "createdAt": "Recorded at", "description": "Description", "voidedBy": "Voided by", "voidedAt": "Voided at", "voidReason": "Void reason" }
-  },
-  "damageWorkflow": {
-    "common": { "loading": "Loading…", "errorTitle": "Something went wrong", "retry": "Try again", "cancel": "Cancel", "notAvailable": "Not available", "currency": "BAM", "refresh": "Refresh" },
-    "list": { "title": "Apartment damages", "subtitle": "Choose an apartment to review its damage history.", "create": "New damage", "apartment": "Apartment", "forApartment": "Damages for {{name}}", "chooseApartment": "Choose an apartment", "chooseApartmentHint": "Select an apartment from the catalog to see its damages.", "loadMoreApartments": "Load more apartments", "open": "Open damage {{title}}", "loadMore": "Load more", "loading": "Loading damages…", "loadError": "Damages could not be loaded.", "emptyTitle": "No damages", "empty": "No damage records are available for this apartment." },
-    "create": { "title": "Report damage", "hint": "Reporting damage for apartment #{{id}}. The business record cannot be edited on mobile.", "invalidApartment": "Choose a valid apartment before reporting damage.", "titleLabel": "Title", "titlePlaceholder": "For example, damaged bedside lamp", "description": "Description", "descriptionPlaceholder": "Describe the damage and what was observed", "estimated": "Estimated amount (optional)", "confirmed": "Confirmed amount (optional)", "review": "Review damage", "confirmTitle": "Report this damage?", "submit": "Report damage", "submitError": "The damage could not be reported." },
-    "validation": { "title": "Enter a title of up to 120 characters.", "description": "Enter a description of up to 2000 characters.", "amount": "Amounts are optional, but each entered amount must be at least 0.01 with at most 12 whole digits and 2 decimal places." },
-    "detail": { "title": "Damage details", "invalid": "The damage or apartment identifier is invalid.", "loading": "Loading damage details…", "loadError": "Damage details could not be loaded or are no longer available.", "apartment": "Apartment", "estimated": "Estimated amount", "confirmed": "Confirmed amount", "author": "Reported by", "createdAt": "Reported at", "updatedBy": "Last updated by", "updatedAt": "Last updated", "description": "Description" },
-    "attachments": { "title": "Attachments", "limit": "Attach a file between 1 byte and 10 MB.", "add": "Add attachment", "sizeError": "Choose a file from 1 byte up to 10 MB.", "uploadError": "The attachment could not be uploaded.", "loadError": "Attachments could not be loaded.", "empty": "No attachments have been added.", "open": "Open", "refreshUrl": "Refresh link", "downloadError": "The link could not be opened. Refresh the link and try again.", "uploaded": "Uploaded by user #{{id}} · {{date}}" },
-    "worker": { "title": "Task apartment damages", "hint": "You can review and attach files only while this task keeps access to apartment #{{id}}.", "openFromTask": "View apartment damages", "checkingAccess": "Checking whether this task still gives access…", "accessLostTitle": "Access is no longer available", "accessLost": "This task is no longer assigned to you, no longer has an apartment, or is not assigned, in progress, or blocked. Damage data and upload actions are hidden.", "invalidTask": "The task identifier is invalid.", "noUpload": "Attachments can be added only while access through this task is still active." }
   },
   "mediaViewer": {
     "open": "Open attachment",

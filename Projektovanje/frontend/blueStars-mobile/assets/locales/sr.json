@@ -72,25 +72,11 @@
       "reservations": "Rezervacije",
       "apartments": "Apartmani",
       "tasks": "Zadaci",
-      "expenses": "Troškovi",
-      "damages": "Štete",
       "workforce": "Prisustvo i odsustva"
     },
     "error": {
       "title": "Početni ekran nije dostupan",
       "description": "Nije moguće učitati današnje operativne podatke. Pokušajte ponovo."
-    }
-  },
-  "agentFeatures": {
-    "description": "Ovaj dio će biti dostupan u narednoj mobilnoj nadogradnji.",
-    "backHome": "Nazad na početnu",
-    "features": {
-      "apartments": "Apartmani",
-      "reservations": "Rezervacije",
-      "tasks": "Zadaci",
-      "expenses": "Operativni troškovi",
-      "damages": "Štete",
-      "notifications": "Obavještenja"
     }
   },
   "apartmentCatalog": {
@@ -257,7 +243,7 @@
     "type": { "PAYMENT": "Uplata", "CORRECTION": "Korekcija", "REVERSAL": "Storno", "REFUND": "Povrat" },
     "refunds": { "action": "Evidentiraj povrat", "title": "Povrat za uplatu #{{id}}", "hint": "Unesite iznos koji je vraćen gostu i razlog povrata.", "due": "Za povrat gostu", "success": "Povrat je evidentiran.", "error": "Povrat nije moguće evidentirati." },
     "methods": { "label": "Način plaćanja", "CASH": "Gotovina", "CARD": "Kartica", "BANK_TRANSFER": "Bankovni transfer", "OTHER": "Ostalo" },
-    "forms": { "recordTitle": "Evidentiraj uplatu", "correctionTitle": "Korekcija uplate #{{id}}", "reversalTitle": "Storniraj uplatu #{{id}}", "recordHint": "Ovo dodaje novu neizmjenjivu stavku uplate. Server potvrđuje konačno stanje.", "correctionHint": "Unesite potpisani iznos korekcije. Korekcija se samo dodaje i zahtijeva razlog.", "reversalHint": "Storno dodaje negativnu stavku za preostali efekat originalne uplate. Ovdje se ne može poništiti.", "amount": "Iznos", "signedAmount": "Potpisani iznos", "reference": "Referenca (opciono)", "note": "Napomena (opciono)", "reason": "Razlog" },
+    "forms": { "recordTitle": "Evidentiraj uplatu", "correctionTitle": "Korekcija uplate #{{id}}", "reversalTitle": "Storniraj uplatu #{{id}}", "recordHint": "Unesite iznos uplate koju je hotel već primio.", "correctionHint": "Unesite potpisani iznos korekcije. Korekcija se samo dodaje i zahtijeva razlog.", "reversalHint": "Storno dodaje negativnu stavku za preostali efekat originalne uplate. Ovdje se ne može poništiti.", "amount": "Iznos", "signedAmount": "Potpisani iznos", "reference": "Referenca (opciono)", "note": "Napomena (opciono)", "reason": "Razlog" },
     "validation": { "recordAmount": "Unesite pozitivan iznos sa najviše dvije decimale.", "exceedsOutstanding": "Iznos ne može biti veći od prikazanog preostalog duga.", "referenceOrNote": "Referenca može imati najviše 100, a napomena najviše 300 znakova.", "correctionAmount": "Unesite potpisani iznos različit od nule sa najviše dvije decimale.", "reason": "Unesite razlog do 300 karaktera." },
     "confirm": { "recordTitle": "Potvrdite uplatu", "recordMessage": "Evidentirati uplatu od {{amount}}?", "correctionTitle": "Potvrdite korekciju", "correctionMessage": "Dodati korekciju {{amount}} na originalnu uplatu #{{id}}?", "reversalTitle": "Potvrdite storno", "reversalMessage": "Stornirati originalnu uplatu #{{id}}? Time se dodaje nepovratna stavka u knjigu." },
     "success": { "record": "Uplata je evidentirana. Sažetak i knjiga su osvježeni.", "correction": "Korekcija je evidentirana. Sažetak i knjiga su osvježeni.", "reversal": "Storno je evidentiran. Sažetak i knjiga su osvježeni." },
@@ -649,10 +635,7 @@
   "dashboard": {
     "navigation": {
       "apartmentsTitle": "Stanovi",
-      "expensesTitle": "Troškovi",
-      "tasksTitle": "Zadaci",
-      "damagesTitle": "Štete",
-      "damages": "Štete"
+      "tasksTitle": "Zadaci"
     }
   },
   "menu": {
@@ -675,8 +658,6 @@
       "apartments": "Apartmani",
       "reservations": "Rezervacije",
       "tasks": "Zadaci",
-      "expenses": "Troškovi",
-      "damages": "Prijave štete",
       "settings": "Podešavanja",
       "aboutApp": "O aplikaciji",
       "logout": "Odjava"
@@ -750,7 +731,6 @@
       "appVersion": "Verzija aplikacije",
       "team": "Razvojni tim",
       "contact": "Kontakt i podrška",
-      "content_fiscalization": "Demo račun (nije fiskalni račun)",
       "content_reservations": "Upravljanje rezervacijama",
       "content_multiLang": "Podrška za više jezika",
       "content_platforms": "Dostupnost za Android i iOS",
@@ -920,26 +900,6 @@
       "leaveTitle": "Zahtjev za odsustvo", "leaveHint": "Period je [početak, kraj). Menadžer odlučuje o zahtjevima u svojoj aplikaciji.", "leaveReasonValidation": "Unesite razlog do 300 znakova.", "leavePeriodValidation": "Izaberite kraj poslije početka.", "submitLeave": "Pošalji zahtjev", "leaveError": "Nije moguće poslati zahtjev za odsustvo.", "leaveHistory": "Istorija odsustava", "loadingLeave": "Učitavanje istorije odsustava…", "leaveLoadError": "Nije moguće učitati istoriju odsustava.", "leaveEmptyTitle": "Nema zahtjeva za odsustvo", "leaveEmptyDescription": "Ovdje će biti prikazani zahtjevi i odluke.", "cancelLeave": "Otkaži zahtjev", "decisionReason": "Razlog odluke", "decidedAt": "Vrijeme odluke",
       "claim": "Preuzmi zadatak", "claimTitle": "Preuzeti ovaj zadatak?", "claimDescription": "Potvrdite atomsko preuzimanje kompatibilnog zadatka.", "confirmClaim": "Preuzmi zadatak", "claimUnavailable": "Zadatak nije moguće preuzeti dok je vaš status {{status}}.", "claimConflict": "Zadatak je preuzeo drugi radnik ili se dostupnost promijenila. Stanje servera je osvježeno.", "start": "Počni zadatak", "block": "Blokiraj zadatak", "resume": "Nastavi zadatak", "complete": "Završi zadatak", "actionError": "Nije moguće izvršiti akciju nad zadatkom.", "cleaningHint": "Početak čišćenja mijenja apartman iz Prljav u Čišćenje, a završetak u Spreman.", "blockTitle": "Blokiranje zadatka", "blockDescription": "Unesite razlog blokiranja zadatka.", "confirmBlock": "Blokiraj zadatak", "completeTitle": "Završiti zadatak?", "completeDescription": "Potvrdite završetak. Server ostaje autoritativan za stanje zadatka i apartmana.", "confirmComplete": "Završi zadatak"
     }
-  },
-  "expenseWorkflow": {
-    "common": { "loading": "Učitavanje…", "errorTitle": "Došlo je do greške", "retry": "Pokušaj ponovo", "cancel": "Otkaži", "notAvailable": "Nije dostupno", "currency": "BAM" },
-    "list": {
-      "title": "Operativni troškovi", "subtitle": "Hotelski troškovi koje evidentira recepcija.", "create": "Novi trošak", "period": "Period", "dateFrom": "Datum od", "dateTo": "Datum do", "category": "Kategorija", "allCategories": "Sve kategorije", "voided": "Stanje zapisa", "voidedFilter": { "active": "Nestornirani", "voided": "Stornirani", "all": "Svi zapisi" }, "reset": "Resetuj filtere", "open": "Otvori trošak {{name}}", "loadMore": "Učitaj još", "invalidPeriod": "Unesite ispravne datume i provjerite da početak nije nakon kraja.", "loading": "Učitavanje troškova…", "loadError": "Nije moguće učitati troškove.", "emptyTitle": "Nema troškova", "empty": "Nema evidentiranih operativnih troškova.", "emptyFiltered": "Nijedan trošak ne odgovara ovim filterima."
-    },
-    "create": {
-      "title": "Evidentiranje troška", "hint": "Evidentirani trošak se ne može izmijeniti niti obrisati.", "loadingCategories": "Učitavanje aktivnih kategorija…", "categoriesError": "Nije moguće učitati aktivne kategorije troškova.", "category": "Kategorija", "noCategories": "Nema dostupnih aktivnih kategorija troška.", "name": "Naziv", "namePlaceholder": "Na primjer, sredstva za pranje", "description": "Opis (opciono)", "descriptionPlaceholder": "Dodajte korisnu napomenu", "amount": "Iznos", "date": "Datum troška", "review": "Pregledaj trošak", "confirmTitle": "Evidentirati ovaj trošak?", "confirmHint": "Provjerite podatke prije slanja. Ova akcija ostaje trajno evidentirana.", "submit": "Evidentiraj trošak", "submitError": "Nije moguće evidentirati trošak."
-    },
-    "validation": { "category": "Izaberite aktivnu kategoriju.", "name": "Unesite naziv do 120 znakova.", "description": "Opis može imati najviše 1000 znakova.", "amount": "Unesite iznos od 0.01 sa najviše 12 cijelih i 2 decimalna mjesta.", "date": "Unesite ispravan datum troška koji nije u budućnosti." },
-    "detail": { "title": "Detalji troška", "invalid": "Identifikator troška nije ispravan.", "loading": "Učitavanje detalja troška…", "loadError": "Nije moguće učitati detalje troška.", "voided": "Stornirano", "active": "Nestornirano", "category": "Kategorija", "amount": "Iznos", "date": "Datum troška", "author": "Evidentirao", "createdAt": "Vrijeme evidencije", "description": "Opis", "voidedBy": "Stornirao", "voidedAt": "Vrijeme storna", "voidReason": "Razlog storna" }
-  },
-  "damageWorkflow": {
-    "common": { "loading": "Učitavanje…", "errorTitle": "Došlo je do greške", "retry": "Pokušaj ponovo", "cancel": "Otkaži", "notAvailable": "Nije dostupno", "currency": "BAM", "refresh": "Osvježi" },
-    "list": { "title": "Štete apartmana", "subtitle": "Izaberite apartman za pregled istorije šteta.", "create": "Nova šteta", "apartment": "Apartman", "forApartment": "Štete za {{name}}", "chooseApartment": "Izaberite apartman", "chooseApartmentHint": "Izaberite apartman iz kataloga da biste vidjeli njegove štete.", "loadMoreApartments": "Učitaj još apartmana", "open": "Otvori štetu {{title}}", "loadMore": "Učitaj još", "loading": "Učitavanje šteta…", "loadError": "Nije moguće učitati štete.", "emptyTitle": "Nema šteta", "empty": "Za ovaj apartman nema evidentiranih šteta." },
-    "create": { "title": "Prijava štete", "hint": "Prijavljujete štetu za apartman #{{id}}. Poslovni zapis se ne može mijenjati na mobilnoj aplikaciji.", "invalidApartment": "Izaberite ispravan apartman prije prijave štete.", "titleLabel": "Naslov", "titlePlaceholder": "Na primjer, oštećena noćna lampa", "description": "Opis", "descriptionPlaceholder": "Opišite štetu i šta je uočeno", "estimated": "Procijenjeni iznos (opciono)", "confirmed": "Potvrđeni iznos (opciono)", "review": "Pregledaj štetu", "confirmTitle": "Prijaviti ovu štetu?", "submit": "Prijavi štetu", "submitError": "Nije moguće prijaviti štetu." },
-    "validation": { "title": "Unesite naslov do 120 znakova.", "description": "Unesite opis do 2000 znakova.", "amount": "Iznosi su opcioni, ali svaki uneseni iznos mora biti najmanje 0.01 sa najviše 12 cijelih i 2 decimalna mjesta." },
-    "detail": { "title": "Detalji štete", "invalid": "Identifikator štete ili apartmana nije ispravan.", "loading": "Učitavanje detalja štete…", "loadError": "Nije moguće učitati detalje štete ili više nisu dostupni.", "apartment": "Apartman", "estimated": "Procijenjeni iznos", "confirmed": "Potvrđeni iznos", "author": "Prijavio", "createdAt": "Vrijeme prijave", "updatedBy": "Posljednji izmijenio", "updatedAt": "Posljednja izmjena", "description": "Opis" },
-    "attachments": { "title": "Prilozi", "limit": "Dodajte fajl veličine od 1 bajta do 10 MB.", "add": "Dodaj prilog", "sizeError": "Izaberite fajl veličine od 1 bajta do 10 MB.", "uploadError": "Nije moguće poslati prilog.", "loadError": "Nije moguće učitati priloge.", "empty": "Nema dodanih priloga.", "open": "Otvori", "refreshUrl": "Osvježi link", "downloadError": "Link nije moguće otvoriti. Osvježite link i pokušajte ponovo.", "uploaded": "Dodao korisnik #{{id}} · {{date}}" },
-    "worker": { "title": "Štete apartmana zadatka", "hint": "Možete pregledati i dodavati priloge samo dok vam ovaj zadatak daje pristup apartmanu #{{id}}.", "openFromTask": "Prikaži štete apartmana", "checkingAccess": "Provjera da li zadatak i dalje daje pristup…", "accessLostTitle": "Pristup više nije dostupan", "accessLost": "Zadatak vam više nije dodijeljen, nema apartman ili nije preuzet, u toku ili blokiran. Podaci o šteti i akcije priloga su skriveni.", "invalidTask": "Identifikator zadatka nije ispravan.", "noUpload": "Prilog se može dodati samo dok je pristup kroz ovaj zadatak aktivan." }
   },
   "mediaViewer": {
     "open": "Otvori prilog",

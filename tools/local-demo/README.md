@@ -201,7 +201,7 @@ Skripta provjerava HTTP datum lokalnog backenda u zoni hotela prije nego što i�
 | R7 | otkazan budući boravak |
 | R8 | današnji no-show bez knjige gostiju i računa |
 
-Uz matricu rezervacija seed pravi ručne taskove u svim lifecycle stanjima, attendance/override/leave primjere, 12 kategorisanih operativnih troškova (jedan storniran), četiri štete i budući period van upotrebe. Knjige, audit, notifikacije i istorije nastaju isključivo kao posljedica tih poslovnih akcija.
+Uz matricu rezervacija seed priprema zadatke u više stanja i budući period van upotrebe. Skup podataka za provjeru menadžerskog API-ja obuhvata i prisustvo, dostupnost, odsustva, stare evidencije troškova i prijave štete. Tokovi za recepciju i radnike opisani su u [kontrolnoj listi mobilne aplikacije](../../IMPLEMENTATION_CHECKLIST.md).
 
 ## Android uređaj
 

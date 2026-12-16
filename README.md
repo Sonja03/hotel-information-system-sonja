@@ -1,10 +1,12 @@
 # BlueStars · Hotel Information System
 
-BlueStars is an operations system for a single hotel. Front-desk agents find available apartments, book stays, check in guests, record payments, and check guests out. Check-out automatically queues a cleaning task. An eligible worker can claim it, complete it, and return the apartment to **Ready**.
+BlueStars is an operations system for a single hotel. Front-desk agents find available apartments, prepare quotes, book stays, check in guests, record payments, and check guests out. Check-out queues a cleaning task. An eligible worker marks it complete to return the apartment to **Ready**.
 
-- **Reception** — availability and reservations, guest registration and check-in, payment history with corrections and reversals, and check-out.
-- **Operations** — specialty-based task queues, attendance and leave, operating expenses, and apartment damage reports.
-- **Management** — apartment and user administration, leave approvals, read-only guest and income books, audit history, and analytics through the API.
+- **Reception** — availability, waitlist, itemized quotes, room and date changes, guest registration, check-in, and check-out. Agents enter booking sources and external references manually. They record payments already received, corrections, reversals, and refunds, and can issue a demo receipt PDF.
+- **Operations** — a checklist of tasks available to each worker and a single action to confirm completed work.
+- **Management API** — apartment and user administration, leave approvals, read-only guest and income books, audit history, and analytics.
+
+See the [implementation checklist](IMPLEMENTATION_CHECKLIST.md) for the mobile scope, remaining reservation work, and local verification.
 
 ## Architecture
 
@@ -19,7 +21,7 @@ With the API running on port 8080, open [Swagger UI](http://127.0.0.1:8080/swagg
 | Role | Typical actions |
 | --- | --- |
 | `AGENT` | Manage reservations and guests, record payments, check guests out, and create operational tasks. |
-| `OPERATIONAL_WORKER` | Clock in, manage availability, and claim and complete tasks matching assigned specializations. |
+| `OPERATIONAL_WORKER` | View tasks matching assigned specializations and confirm completed work. |
 | `MANAGER` | Manage the hotel catalog and users, decide leave requests, and view books, audit history, and analytics through the API. |
 
 ## Quick start
@@ -66,6 +68,8 @@ npm run web -- --port 8082
 
 For browser testing, open `http://localhost:8082` to match the CORS origin above. The development profile targets `http://127.0.0.1:8080/api/v1`. For an Android development build, supply the Firebase `google-services.json` for your Android app ID as referenced by [app.json](Projektovanje/frontend/blueStars-mobile/app.json), run `adb reverse tcp:8080 tcp:8080` with one authorized device or emulator, and use `npm run android`.
 
+If port 8080 is occupied, see the [alternate local port setup](IMPLEMENTATION_CHECKLIST.md#lokalni-web-pregled).
+
 ## Demo · From reservation to housekeeping
 
 1. Sign in as `demo.agent.one@bluestars.local`. Open **Reservations** and find today's R4 booking for **C301**. Its note starts with `[DEMO:R4:`. It has a guest attached and starts at **Confirmed**.
@@ -74,7 +78,7 @@ For browser testing, open `http://localhost:8082` to match the CORS origin above
 4. Confirm **Check-out** and review the early departure notice. The booking becomes **Checked out**, C301 becomes **Dirty**, and the backend creates one cleaning task for the booking.
 5. Open **Demo receipt**, generate it, and open the PDF. Issuance creates one income-book entry and locks the payment ledger. Reopening serves the same stored PDF. The document is marked **DEMO – NIJE FISKALNI RAČUN** (“not a fiscal receipt”).
 
-To demo the cleaning handoff, sign in as `demo.worker.cleaning@bluestars.local`, clock in if needed, and find the cleaning task for C301 in the available queue. Claim it, start it, and complete it to return C301 to **Ready**. R1 (A101) is a seeded example with two recorded payments, an issued PDF, and a cleaning task already in the queue.
+To demo the cleaning handoff, sign in as `demo.worker.cleaning@bluestars.local`, find the C301 cleaning task, and mark it complete to return C301 to **Ready**. R1 (A101) is a seeded example with two recorded payments, an issued PDF, and a cleaning task already in the queue.
 
 To follow the same demo in Swagger, use `GET /api/v1/reservations` to find R4 and its ID. Under `/api/v1/reservations/{reservationId}`, the sequence is `POST /check-in`, `GET /payments/summary`, `POST /payments`, `POST /check-out`, `POST /demo-receipt`, and `GET /demo-receipt/pdf`. Swagger shows the required payload fields for each operation.
 
