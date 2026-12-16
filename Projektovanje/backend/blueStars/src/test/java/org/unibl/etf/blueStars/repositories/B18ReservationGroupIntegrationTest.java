@@ -92,6 +92,10 @@ class B18ReservationGroupIntegrationTest {
         assertThat(reservation.reservationGroupCode()).isEqualTo(group.groupCode());
         assertThat(reservation.contact().getHolderName()).isEqualTo("Group lead " + f.suffix());
         assertThat(countGroupReservations(group.groupId())).isEqualTo(2);
+        // Pricing a confirmed group reports the taken rooms instead of failing.
+        var afterConfirm = groupService.quote(group.groupId(), null);
+        assertThat(afterConfirm.allAvailable()).isFalse();
+        assertThat(afterConfirm.rooms()).allMatch(room -> room.problem() != null);
     }
 
     @Test

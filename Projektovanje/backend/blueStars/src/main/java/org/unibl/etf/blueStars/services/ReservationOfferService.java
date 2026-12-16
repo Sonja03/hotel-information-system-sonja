@@ -307,7 +307,10 @@ public class ReservationOfferService {
 
     private <T> T read(String json, Class<T> type) {
         try {
-            return objectMapper.readValue(json, type);
+            // Stored snapshots must stay readable when request records gain or lose fields.
+            return objectMapper.readerFor(type)
+                    .without(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .readValue(json);
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("Stored offer data could not be read.", ex);
         }

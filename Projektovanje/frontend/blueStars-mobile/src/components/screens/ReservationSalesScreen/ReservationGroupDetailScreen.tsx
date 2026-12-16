@@ -46,7 +46,9 @@ export default function ReservationGroupDetailScreen() {
   const update = (next: ReservationGroup) => {
     client.setQueryData(reservationSalesQueryKeys.group(next.groupId), next);
     void client.invalidateQueries({ queryKey: reservationSalesQueryKeys.groups });
-    void quote.refetch();
+    if (next.status === "BLOCKED" || next.status === "NEEDS_REVIEW") {
+      void quote.refetch();
+    }
   };
   const failure = (cause: unknown) => {
     setMessage("");

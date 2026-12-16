@@ -183,8 +183,12 @@ public class ReservationService {
         return quote(request, null);
     }
 
-    /** Price preview; rooms held by {@code groupId} count as available for that group. */
-    @Transactional(readOnly = true)
+    /**
+     * Price preview; rooms held by {@code groupId} count as available for that group.
+     * A refused quote never rolls back the caller, so a group can price room after room.
+     */
+    @Transactional(readOnly = true, noRollbackFor = {
+            DomainConflictException.class, IllegalArgumentException.class, EntityNotFoundException.class})
     public ReservationPricingResponse quote(CreateReservationRequest request, Integer groupId) {
         reservationWaitlistService.validateBooking(request, false);
         Apartment apartment = apartmentRepository.findById(request.apartmentId())

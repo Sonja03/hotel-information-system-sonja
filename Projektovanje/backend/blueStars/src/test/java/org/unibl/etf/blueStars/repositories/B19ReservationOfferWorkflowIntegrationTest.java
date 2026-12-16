@@ -114,7 +114,9 @@ class B19ReservationOfferWorkflowIntegrationTest {
         LocalDate arrival = LocalDate.now().plusDays(25);
         ReservationOfferResponse offer = offerService.create(new CreateReservationOfferRequest(
                 "Marko Primjer", null, "+387 66 000 222", null, Instant.now().plus(2, ChronoUnit.DAYS), null,
-                List.of(new OfferOptionRequest(null, booking(f.room(), arrival, 1, null)))), f.email());
+                List.of(new OfferOptionRequest(null, withContact(booking(f.room(), arrival, 1, null))))), f.email());
+        assertThat(offerService.find(offer.offerId()).options().get(0).booking().contact().holderName())
+                .isEqualTo("Marko Primjer");
         jdbcTemplate.update("update efikas.apartment_type set \"DefaultNightlyRate\" = 120 where \"ApartmentTypeId\" = ?",
                 f.typeId());
         entityManager.clear();
@@ -173,6 +175,13 @@ class B19ReservationOfferWorkflowIntegrationTest {
     private static CreateReservationRequest booking(Integer room, LocalDate arrival, int ratePlanId, BigDecimal deposit) {
         return new CreateReservationRequest(room, arrival, arrival.plusDays(2), 2, 0, null, ratePlanId, null, null,
                 null, List.of(), deposit, null);
+    }
+
+    private static CreateReservationRequest withContact(CreateReservationRequest booking) {
+        return new CreateReservationRequest(booking.apartmentId(), booking.checkInDate(), booking.checkOutDate(),
+                booking.adultCount(), booking.childCount(), null, booking.ratePlanId(), null, null, null, List.of(),
+                null, null, null, new BookingContactRequest(BookingSource.PHONE, "Marko Primjer", "+387 66 000 222",
+                null, null, null, null, null, null, null), null, null);
     }
 
     private Fixture fixture() {
