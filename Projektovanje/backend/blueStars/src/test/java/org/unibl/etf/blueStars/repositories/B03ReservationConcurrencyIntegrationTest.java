@@ -65,9 +65,10 @@ class B03ReservationConcurrencyIntegrationTest {
             jdbcTemplate.update("""
                     insert into efikas.reservation
                         ("ApartmentId", "ApartmentTypeSnapshotId", "GuestQuantity", "CheckInDate", "CheckOutDate",
-                         "NightlyRate", "Status", "CreatedBy")
-                    values (?, ?, 1, ?, ?, 90.00, 'CONFIRMED', ?)
-                    """, seed.apartmentId(), seed.apartmentTypeId(), checkIn, checkOut, seed.userId());
+                         "NightlyRate", "Status", "CreatedBy", "ConfirmationCode")
+                    values (?, ?, 1, ?, ?, 90.00, 'CONFIRMED', ?, ?)
+                    """, seed.apartmentId(), seed.apartmentTypeId(), checkIn, checkOut, seed.userId(),
+                    "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20));
             return true;
         } catch (DataIntegrityViolationException ex) {
             return false;
