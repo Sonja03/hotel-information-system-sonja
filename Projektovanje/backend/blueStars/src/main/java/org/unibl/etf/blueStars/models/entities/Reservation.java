@@ -90,6 +90,10 @@ public class Reservation {
     @Column(name = "\"DepositDueAt\"")
     private Instant depositDueAt;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "\"ReservationGroupId\"", updatable = false)
+    private ReservationGroup group;
+
     @Embedded
     private BookingContact contact;
 

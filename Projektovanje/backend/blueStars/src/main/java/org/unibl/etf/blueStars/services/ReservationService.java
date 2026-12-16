@@ -63,6 +63,7 @@ public class ReservationService {
     private final SpecializationRepository specializationRepository;
     private final ApartmentStatusHistoryRepository apartmentHistory;
     private final TaskService taskService;
+    private final ReservationGroupRoomRepository reservationGroupRoomRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<AvailableApartmentResponse> findAvailability(
@@ -137,11 +138,22 @@ public class ReservationService {
 
     @Transactional
     public ReservationDetailsResponse create(CreateReservationRequest request, String actorEmail) {
+        return toResponse(createEntity(request, actorEmail, null));
+    }
+
+    /**
+     * Creates one reservation. A group reservation may use rooms held by its own block.
+     * Runs inside the caller's transaction, so a group confirmation is all-or-nothing.
+     */
+    @Transactional
+    Reservation createEntity(CreateReservationRequest request, String actorEmail, ReservationGroup group) {
         reservationWaitlistService.validateBooking(request, true);
         Apartment apartment = apartmentRepository.findByIdForUpdate(request.apartmentId())
                 .orElseThrow(() -> new EntityNotFoundException("Apartment not found."));
-        PreparedBooking booking = prepare(request, apartment, true);
+        PreparedBooking booking = prepare(request, apartment, true,
+                group == null ? null : group.getReservationGroupId());
         Reservation reservation = booking.reservation();
+        reservation.setGroup(group);
         BigDecimal totalDue = booking.price().totalDue();
         if (request.expectedTotal() != null && request.expectedTotal().compareTo(totalDue) != 0) {
             throw new DomainConflictException(ApiErrorCode.RESERVATION_PRICE_CHANGED,
@@ -162,22 +174,40 @@ public class ReservationService {
                 "Reservation created.");
         reservationRepository.flush();
         reservationWaitlistService.linkBooking(request.waitlistId(), saved.getReservationId());
-        return toResponse(saved);
+        return saved;
     }
 
     @Transactional(readOnly = true)
     public ReservationPricingResponse quote(CreateReservationRequest request) {
+        return quote(request, null);
+    }
+
+    /** Price preview; rooms held by {@code groupId} count as available for that group. */
+    @Transactional(readOnly = true)
+    public ReservationPricingResponse quote(CreateReservationRequest request, Integer groupId) {
         reservationWaitlistService.validateBooking(request, false);
         Apartment apartment = apartmentRepository.findById(request.apartmentId())
                 .orElseThrow(() -> new EntityNotFoundException("Apartment not found."));
-        return prepare(request, apartment, false).price();
+        return prepare(request, apartment, false, groupId).price();
     }
 
-    private PreparedBooking prepare(CreateReservationRequest request, Apartment apartment, boolean lockVoucher) {
+    /** True when the room can be booked for the stay; rooms held by {@code groupId} count as available. */
+    @Transactional(readOnly = true)
+    public boolean isBookable(Integer apartmentId, LocalDate checkInDate, LocalDate checkOutDate, Integer groupId) {
+        try {
+            ensureAvailable(apartmentId, checkInDate, checkOutDate, null, groupId);
+            return true;
+        } catch (DomainConflictException ex) {
+            return false;
+        }
+    }
+
+    private PreparedBooking prepare(CreateReservationRequest request, Apartment apartment, boolean lockVoucher,
+                                    Integer groupId) {
         validatePeriod(request.checkInDate(), request.checkOutDate());
         long guestCount = (long) request.adultCount() + request.childCount();
         validateApartment(apartment, guestCount);
-        ensureAvailable(apartment.getApartmentId(), request.checkInDate(), request.checkOutDate(), null);
+        ensureAvailable(apartment.getApartmentId(), request.checkInDate(), request.checkOutDate(), null, groupId);
         RatePlan ratePlan = requireActiveRatePlan(request.ratePlanId());
         StayPackage stayPackage = request.stayPackageId() == null ? null : requireActivePackage(request.stayPackageId());
 
@@ -311,7 +341,8 @@ public class ReservationService {
                 || reservationRepository.existsByApartmentApartmentIdAndStatusIn(roomId, Set.of(ReservationStatus.CHECKED_IN)))) {
             throw new DomainConflictException(ApiErrorCode.RESERVATION_UNAVAILABLE, "The replacement room must be vacant and ready.");
         }
-        ensureAvailable(roomId, availabilityFrom, departure, reservationId);
+        ensureAvailable(roomId, availabilityFrom, departure, reservationId,
+                reservation.getGroup() == null ? null : reservation.getGroup().getReservationGroupId());
         BigDecimal updatedTotal = reservationPricingService.totalDueForStay(
                 reservation, arrival, departure);
         if (reservation.getStatus() == ReservationStatus.PENDING_DEPOSIT
@@ -409,13 +440,15 @@ public class ReservationService {
     }
 
     private void ensureAvailable(
-            Integer apartmentId, LocalDate checkInDate, LocalDate checkOutDate, Integer excludedReservationId
+            Integer apartmentId, LocalDate checkInDate, LocalDate checkOutDate, Integer excludedReservationId,
+            Integer ownGroupId
     ) {
         boolean reservationConflict = excludedReservationId == null
                 ? reservationRepository.existsBlocking(apartmentId, checkInDate, checkOutDate)
                 : reservationRepository.existsBlockingExcluding(
                         apartmentId, checkInDate, checkOutDate, excludedReservationId);
-        if (reservationConflict || unavailabilityRepository.existsForStay(apartmentId, checkInDate, checkOutDate)) {
+        if (reservationConflict || unavailabilityRepository.existsForStay(apartmentId, checkInDate, checkOutDate)
+                || reservationGroupRoomRepository.existsOpenBlock(apartmentId, checkInDate, checkOutDate, ownGroupId)) {
             throw new DomainConflictException(ApiErrorCode.RESERVATION_UNAVAILABLE,
                     "The apartment is not available for the requested stay.");
         }
@@ -561,21 +594,7 @@ public class ReservationService {
     }
 
     ReservationDetailsResponse toResponse(Reservation reservation) {
-        long nights = ChronoUnit.DAYS.between(reservation.getCheckInDate(), reservation.getCheckOutDate());
-        BigDecimal total = reservationPricingService.totalDue(reservation);
-        return new ReservationDetailsResponse(
-                reservation.getReservationId(), reservation.getApartment().getApartmentId(),
-                reservation.getApartment().getName(), reservation.getCheckInDate(), reservation.getCheckOutDate(),
-                nights, reservation.getGuestQuantity(), reservation.getAdultCount(), reservation.getChildCount(),
-                reservation.getConfirmationCode(), reservation.getNightlyRate(), total, reservation.getNote(),
-                reservation.getStatus(), reservation.getCreatedBy().getUserId(),
-                reservation.getCheckInClaimedBy() == null ? null : reservation.getCheckInClaimedBy().getUserId(),
-                reservation.getCheckInClaimedAt(),
-                reservation.getCheckedInBy() == null ? null : reservation.getCheckedInBy().getUserId(),
-                reservation.getCheckedInAt(),
-                reservation.getCheckedOutBy() == null ? null : reservation.getCheckedOutBy().getUserId(),
-                reservation.getCheckedOutAt(), reservation.getVersion(),
-                reservation.getCreatedAt(), reservation.getUpdatedAt(), reservation.getContact(), reservation.getDepositDueAt());
+        return ReservationDetailsResponse.from(reservation, reservationPricingService.totalDue(reservation));
     }
 
     private static ReservationStatusHistoryResponse toHistoryResponse(ReservationStatusHistory history) {

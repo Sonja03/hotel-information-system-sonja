@@ -265,21 +265,8 @@ public class CheckInService {
     }
 
     private org.unibl.etf.blueStars.models.responses.ReservationDetailsResponse toReservationResponse(Reservation reservation) {
-        long nights = java.time.temporal.ChronoUnit.DAYS.between(reservation.getCheckInDate(), reservation.getCheckOutDate());
-        return new org.unibl.etf.blueStars.models.responses.ReservationDetailsResponse(
-                reservation.getReservationId(), reservation.getApartment().getApartmentId(),
-                reservation.getApartment().getName(), reservation.getCheckInDate(), reservation.getCheckOutDate(),
-                nights, reservation.getGuestQuantity(), reservation.getAdultCount(), reservation.getChildCount(),
-                reservation.getConfirmationCode(), reservation.getNightlyRate(),
-                reservationPricingService.totalDue(reservation), reservation.getNote(), reservation.getStatus(),
-                reservation.getCreatedBy().getUserId(),
-                reservation.getCheckInClaimedBy() == null ? null : reservation.getCheckInClaimedBy().getUserId(),
-                reservation.getCheckInClaimedAt(),
-                reservation.getCheckedInBy() == null ? null : reservation.getCheckedInBy().getUserId(),
-                reservation.getCheckedInAt(),
-                reservation.getCheckedOutBy() == null ? null : reservation.getCheckedOutBy().getUserId(),
-                reservation.getCheckedOutAt(), reservation.getVersion(), reservation.getCreatedAt(),
-                reservation.getUpdatedAt(), reservation.getContact(), reservation.getDepositDueAt());
+        return org.unibl.etf.blueStars.models.responses.ReservationDetailsResponse.from(
+                reservation, reservationPricingService.totalDue(reservation));
     }
 
     private static CheckInClaimHistoryResponse toClaimHistoryResponse(ReservationCheckInClaimHistory history) {

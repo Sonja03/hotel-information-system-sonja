@@ -42,6 +42,16 @@ public interface ApartmentRepository extends JpaRepository<Apartment, Integer>, 
                     and reservation.checkOutDate > :checkInDate
               )
               and not exists (
+                  select room.reservationGroupRoomId from ReservationGroupRoom room
+                  where room.apartment = apartment
+                    and room.group.status in (
+                        org.unibl.etf.blueStars.models.enums.ReservationGroupStatus.BLOCKED,
+                        org.unibl.etf.blueStars.models.enums.ReservationGroupStatus.NEEDS_REVIEW
+                    )
+                    and room.group.checkInDate < :checkOutDate
+                    and room.group.checkOutDate > :checkInDate
+              )
+              and not exists (
                   select period.apartmentUnavailabilityId from ApartmentUnavailability period
                   where period.apartment = apartment
                     and period.startDate < :checkOutDate
