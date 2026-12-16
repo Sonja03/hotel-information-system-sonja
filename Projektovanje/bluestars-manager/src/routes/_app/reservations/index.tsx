@@ -22,7 +22,15 @@ import { Spinner } from '../../../components/ui/Spinner'
 import { StatusBadge } from '../../../components/ui/Badge'
 import { Money } from '../../../components/ui/Money'
 
-const RESERVATION_STATUSES = ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'] as const
+const RESERVATION_STATUSES = [
+  'PENDING_DEPOSIT',
+  'CONFIRMED',
+  'CHECKED_IN',
+  'CHECKED_OUT',
+  'CANCELLED',
+  'EXPIRED',
+  'NO_SHOW',
+] as const
 
 const searchSchema = z.object({
   page: pageParam,
@@ -31,6 +39,7 @@ const searchSchema = z.object({
   status: stringParam,
   from: stringParam,
   to: stringParam,
+  query: stringParam,
 })
 
 export const Route = createFileRoute('/_app/reservations/')({
@@ -53,6 +62,7 @@ function ReservationsPage() {
       status: search.status,
       from: search.from,
       to: search.to,
+      query: search.query,
     },
   })
 
@@ -67,14 +77,27 @@ function ReservationsPage() {
       {
         key: 'apartment',
         header: t('reservations.apartment'),
-        render: (row) => row.apartmentName,
+        render: (row) => (
+          <div>
+            <div>{row.apartmentName}</div>
+            <div className="text-xs text-gray-400">
+              {row.confirmationCode}
+              {row.contact?.holderName ? ` · ${row.contact.holderName}` : ''}
+              {row.reservationGroupCode ? ` · ${row.reservationGroupCode}` : ''}
+            </div>
+          </div>
+        ),
       },
       {
         key: 'dates',
         header: t('reservations.checkInDate'),
         render: (row) => `${formatDate(row.checkInDate)} → ${formatDate(row.checkOutDate)}`,
       },
-      { key: 'guests', header: t('reservations.guestCount'), render: (row) => row.guestCount },
+      {
+        key: 'guests',
+        header: t('reservations.guestCount'),
+        render: (row) => t('reservations.guestSplit', { adults: row.adultCount, children: row.childCount }),
+      },
       { key: 'status', header: t('reservations.status'), render: (row) => <StatusBadge kind="reservationStatus" value={row.status} /> },
       { key: 'total', header: t('reservations.totalPrice'), render: (row) => <Money value={row.totalPrice} /> },
       {
@@ -104,6 +127,13 @@ function ReservationsPage() {
       }
     >
       <div className="flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-4">
+        <FilterField label={t('reservations.search')}>
+          <Input
+            value={search.query ?? ''}
+            placeholder={t('reservations.searchPlaceholder')}
+            onChange={(event) => navigate({ search: { ...search, query: event.target.value || undefined, page: 0 } })}
+          />
+        </FilterField>
         <FilterField label={t('reservations.apartment')}>
           <Select
             value={search.apartmentId ?? ''}

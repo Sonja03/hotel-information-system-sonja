@@ -5,7 +5,15 @@
 export type Money = string
 
 export type Role = 'MANAGER' | 'AGENT' | 'OPERATIONAL_WORKER'
-export type ReservationStatus = 'CONFIRMED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'CANCELLED' | 'NO_SHOW'
+export type ReservationStatus =
+  | 'DRAFT'
+  | 'PENDING_DEPOSIT'
+  | 'CONFIRMED'
+  | 'CHECKED_IN'
+  | 'CHECKED_OUT'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'NO_SHOW'
 export type ApartmentOperationalStatus = 'READY' | 'DIRTY' | 'CLEANING' | 'MAINTENANCE'
 export type ApartmentEffectiveStatus = ApartmentOperationalStatus | 'OUT_OF_ORDER'
 export type TaskStatus = 'NEW' | 'ASSIGNED' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED' | 'CANCELLED'
@@ -14,7 +22,7 @@ export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
 export type WorkerStatus = 'OFF_DUTY' | 'UNAVAILABLE' | 'ON_BREAK' | 'AVAILABLE' | 'BUSY' | 'ON_LEAVE'
 export type Gender = 'Male' | 'Female'
 export type BookType = 'DOMESTIC' | 'FOREIGN'
-export type PaymentType = 'PAYMENT' | 'CORRECTION' | 'REVERSAL'
+export type PaymentType = 'PAYMENT' | 'CORRECTION' | 'REVERSAL' | 'REFUND'
 export type PaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID'
 export type ClaimAction = 'CLAIMED' | 'RELEASED' | 'TAKEN_OVER'
 
@@ -268,6 +276,9 @@ export interface ReservationDetailsResponse {
   checkOutDate: string
   nights: number
   guestCount: number
+  adultCount: number
+  childCount: number
+  confirmationCode: string
   nightlyRate: Money
   totalPrice: Money
   note: string
@@ -282,15 +293,96 @@ export interface ReservationDetailsResponse {
   version: number
   createdAt: string
   updatedAt: string
+  contact: BookingContact | null
+  depositDueAt: string | null
+  reservationGroupId: number | null
+  reservationGroupCode: string | null
+}
+
+export interface BookingContact {
+  source: string
+  holderName: string | null
+  phone: string | null
+  email: string | null
+  payerName: string | null
+  externalReference: string | null
+  specialRequests: string | null
 }
 
 export interface CreateReservationRequest {
   apartmentId: number
   checkInDate: string
   checkOutDate: string
-  guestCount: number
+  adultCount: number
+  childCount: number
+  ratePlanId: number
   nightlyRate?: Money
   note?: string
+  contact?: {
+    source: string
+    holderName: string
+    phone?: string
+    email?: string
+    rateOverrideReason?: string
+  }
+}
+
+export interface RatePlanResponse {
+  ratePlanId: number
+  name: string
+  boardType: string
+  boardSupplementPerNight: Money
+  cancellationPolicyId: number | null
+  cancellationPolicyName: string | null
+}
+
+export interface CancellationPolicyResponse {
+  cancellationPolicyId: number
+  name: string
+  description: string | null
+  freeCancellationDays: number
+  lateCancellationPercent: number
+  noShowPercent: number
+  nonRefundable: boolean
+  defaultPolicy: boolean
+  active: boolean
+}
+
+export interface BookingCatalogResponse {
+  ratePlans: RatePlanResponse[]
+  cancellationPolicies: CancellationPolicyResponse[]
+}
+
+export interface CancellationQuoteResponse {
+  reservationId: number
+  settled: boolean
+  policyName: string | null
+  terms: string | null
+  penaltyPercent: number
+  reservationTotal: Money
+  penaltyAmount: Money
+  netPaid: Money
+  retainedAmount: Money
+  refundDue: Money
+  debt: Money
+}
+
+export interface BillSplitResponse {
+  reservationId: number
+  total: Money
+  netPaid: Money
+  balance: Money
+  settled: boolean
+  payers: Array<{
+    payerId: number | null
+    name: string
+    payerType: string
+    primary: boolean
+    categories: string[]
+    due: Money
+    paid: Money
+    balance: Money
+  }>
 }
 
 export interface UpdateReservationStayRequest {
@@ -300,6 +392,7 @@ export interface UpdateReservationStayRequest {
 export interface ChangeReservationStatusRequest {
   status: ReservationStatus
   reason: string
+  expectedPenalty?: Money
 }
 
 export interface ReservationStatusHistoryResponse {
@@ -364,6 +457,8 @@ export interface PaymentResponse {
   reason: string
   recordedByUserId: number
   recordedAt: string
+  method: string | null
+  payerName: string | null
 }
 
 export interface PaymentSummaryResponse {
@@ -372,6 +467,9 @@ export interface PaymentSummaryResponse {
   netPaid: Money
   outstandingBalance: Money
   status: PaymentStatus
+  refundDue: Money
+  penaltyAmount: Money
+  retainedAmount: Money
 }
 
 export interface AvailableApartmentResponse {

@@ -9,6 +9,8 @@ import { enumLabel } from '../../../lib/i18n/enums'
 import { apiGet, apiPatch } from '../../../lib/api/client'
 import { errorMessage } from '../../../lib/api/errorMessage'
 import type {
+  BillSplitResponse,
+  CancellationQuoteResponse,
   ChangeReservationStatusRequest,
   CheckInClaimHistoryResponse,
   PaymentResponse,
@@ -75,6 +77,19 @@ function ReservationDetailPage() {
     queryFn: () => apiGet<CheckInClaimHistoryResponse[]>(`/reservations/${id}/check-in/claim-history`),
   })
 
+  const closed = ['CANCELLED', 'NO_SHOW', 'EXPIRED'].includes(reservation.data?.status ?? '')
+
+  const settlement = useQuery({
+    queryKey: ['reservation', id, 'cancellation-quote'],
+    queryFn: () => apiGet<CancellationQuoteResponse>(`/reservations/${id}/cancellation-quote`),
+    enabled: closed,
+  })
+
+  const billSplit = useQuery({
+    queryKey: ['reservation', id, 'bill-split'],
+    queryFn: () => apiGet<BillSplitResponse>(`/reservations/${id}/bill-split`),
+  })
+
   const [stayOpen, setStayOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
 
@@ -132,12 +147,66 @@ function ReservationDetailPage() {
       <Card>
         <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
           <InfoRow label={t('reservations.nights')} value={String(data.nights)} />
-          <InfoRow label={t('reservations.guestCount')} value={String(data.guestCount)} />
+          <InfoRow
+            label={t('reservations.guestCount')}
+            value={t('reservations.guestSplit', { adults: data.adultCount, children: data.childCount })}
+          />
+          <InfoRow label={t('reservations.confirmationCode')} value={data.confirmationCode} />
+          {data.depositDueAt && data.status === 'PENDING_DEPOSIT' ? (
+            <InfoRow label={t('reservations.depositDueAt')} value={formatInstant(data.depositDueAt)} />
+          ) : null}
           <InfoRow label={t('reservations.nightlyRate')} value={data.nightlyRate} money />
           <InfoRow label={t('reservations.totalPrice')} value={data.totalPrice} money />
         </dl>
         {data.note ? <p className="mt-3 text-sm text-gray-600">{data.note}</p> : null}
       </Card>
+
+      {data.contact || data.reservationGroupCode ? (
+        <Card title={t('reservations.contact')}>
+          <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
+            {data.contact?.holderName ? <InfoRow label={t('reservations.holderName')} value={data.contact.holderName} /> : null}
+            {data.contact?.phone ? <InfoRow label={t('reservations.phone')} value={data.contact.phone} /> : null}
+            {data.contact?.email ? <InfoRow label={t('reservations.email')} value={data.contact.email} /> : null}
+            {data.contact?.source ? <InfoRow label={t('reservations.source')} value={data.contact.source} /> : null}
+            {data.reservationGroupCode ? <InfoRow label={t('reservations.group')} value={data.reservationGroupCode} /> : null}
+          </dl>
+        </Card>
+      ) : null}
+
+      {closed && settlement.data ? (
+        <Card title={t('reservations.settlement')}>
+          <div className="space-y-2 text-sm">
+            {settlement.data.terms ? <p className="text-gray-500">{settlement.data.terms}</p> : null}
+            <MoneyRow label={t('reservations.penalty', { percent: settlement.data.penaltyPercent })} value={settlement.data.penaltyAmount} />
+            <MoneyRow label={t('reservations.netPaid')} value={settlement.data.netPaid} />
+            <MoneyRow label={t('reservations.retained')} value={settlement.data.retainedAmount} />
+            <MoneyRow label={t('reservations.refundDue')} value={settlement.data.refundDue} />
+            <MoneyRow label={t('reservations.debt')} value={settlement.data.debt} />
+          </div>
+        </Card>
+      ) : null}
+
+      {billSplit.data && billSplit.data.payers.length > 1 ? (
+        <Card title={t('reservations.payers')}>
+          <ul className="space-y-2 text-sm">
+            {billSplit.data.payers.map((payer) => (
+              <li key={payer.payerId ?? 'single'} className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <span className="font-medium text-gray-800">{payer.name}</span>
+                  <span className="text-gray-500">
+                    {' '}
+                    · {payer.categories.map((category) => enumLabel(t, 'chargeCategory', category)).join(', ')}
+                  </span>
+                </span>
+                <span className="text-gray-600">
+                  <Money value={payer.due} /> / <Money value={payer.paid} /> · {t('reservations.balance')}{' '}
+                  <Money value={payer.balance} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card title={t('reservations.guests')}>
@@ -193,7 +262,11 @@ function ReservationDetailPage() {
                     <div className="font-medium text-gray-800">
                       {enumLabel(t, 'paymentType', payment.type)} · <Money value={payment.amount} />
                     </div>
-                    <div className="text-xs text-gray-400">{formatInstant(payment.recordedAt)}</div>
+                    <div className="text-xs text-gray-400">
+                      {formatInstant(payment.recordedAt)}
+                      {payment.method ? ` · ${enumLabel(t, 'paymentMethod', payment.method)}` : ''}
+                      {payment.payerName ? ` · ${payment.payerName}` : ''}
+                    </div>
                   </div>
                 </li>
               ))}
@@ -257,6 +330,15 @@ function ReservationDetailPage() {
           refresh()
         }}
       />
+    </div>
+  )
+}
+
+function MoneyRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between">
+      <span className="text-gray-500">{label}</span>
+      <Money value={value} />
     </div>
   )
 }
@@ -348,10 +430,21 @@ function StatusFormModal({
     resolver: zodResolver(schema),
     defaultValues: { status: 'CANCELLED', reason: '' },
   })
+  const chosenStatus = form.watch('status')
+  const quote = useQuery({
+    queryKey: ['reservation', reservationId, 'cancellation-quote', chosenStatus],
+    queryFn: () =>
+      apiGet<CancellationQuoteResponse>(`/reservations/${reservationId}/cancellation-quote`, { status: chosenStatus }),
+    enabled: open,
+  })
 
   const mutation = useMutation({
     mutationFn: async (values: Values) => {
-      const payload: ChangeReservationStatusRequest = { status: values.status, reason: values.reason }
+      const payload: ChangeReservationStatusRequest = {
+        status: values.status,
+        reason: values.reason,
+        expectedPenalty: quote.data?.penaltyAmount,
+      }
       return apiPatch<ReservationDetailsResponse>(`/reservations/${reservationId}/status`, payload)
     },
     onSuccess: onSaved,
@@ -371,6 +464,14 @@ function StatusFormModal({
             ))}
           </Select>
         </Field>
+        {quote.data ? (
+          <div className="space-y-1 rounded-md bg-gray-50 p-3 text-sm">
+            {quote.data.terms ? <p className="text-gray-500">{quote.data.terms}</p> : null}
+            <MoneyRow label={t('reservations.penalty', { percent: quote.data.penaltyPercent })} value={quote.data.penaltyAmount} />
+            <MoneyRow label={t('reservations.refundDue')} value={quote.data.refundDue} />
+            <MoneyRow label={t('reservations.debt')} value={quote.data.debt} />
+          </div>
+        ) : null}
         <Field label={t('reservations.reason')} htmlFor="res-reason" error={errors.reason?.message}>
           <Textarea id="res-reason" rows={3} {...form.register('reason')} />
         </Field>

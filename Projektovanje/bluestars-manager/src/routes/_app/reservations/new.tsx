@@ -11,6 +11,7 @@ import { errorMessage, errorViolations } from '../../../lib/api/errorMessage'
 import type {
   ApartmentDetailsResponse,
   AvailableApartmentResponse,
+  BookingCatalogResponse,
   CreateReservationRequest,
   Page,
   ReservationDetailsResponse,
@@ -32,12 +33,26 @@ function makeCreateSchema(t: TFunction) {
       .refine((value) => value !== '' && Number(value) > 0, t('reservations.apartmentRequired')),
     checkInDate: z.string().min(1, t('reservations.checkInRequired')),
     checkOutDate: z.string().min(1, t('reservations.checkOutRequired')),
-    guestCount: z
+    adultCount: z
       .string()
-      .refine((value) => /^\d+$/.test(value) && Number(value) > 0, t('reservations.guestCountRequired')),
+      .refine((value) => /^\d+$/.test(value) && Number(value) > 0, t('reservations.adultCountRequired')),
+    childCount: z.string().refine((value) => /^\d+$/.test(value), t('reservations.childCountInvalid')),
+    ratePlanId: z.string().refine((value) => Number(value) > 0, t('reservations.ratePlanRequired')),
     nightlyRate: z.string().optional(),
+    rateOverrideReason: z.string().optional(),
+    holderName: z.string().optional(),
+    phone: z.string().optional(),
+    email: z.string().optional(),
     note: z.string().optional(),
   })
+    .refine((values) => !values.holderName?.trim() || Boolean(values.phone?.trim() || values.email?.trim()), {
+      path: ['phone'],
+      message: t('reservations.contactRequired'),
+    })
+    .refine((values) => !values.nightlyRate?.trim() || !values.holderName?.trim() || Boolean(values.rateOverrideReason?.trim()), {
+      path: ['rateOverrideReason'],
+      message: t('reservations.rateOverrideReasonRequired'),
+    })
 }
 
 type CreateFormValues = z.infer<ReturnType<typeof makeCreateSchema>>
@@ -64,15 +79,26 @@ function NewReservationPage() {
       apartmentId: '',
       checkInDate: '',
       checkOutDate: '',
-      guestCount: '1',
+      adultCount: '1',
+      childCount: '0',
+      ratePlanId: '',
       nightlyRate: '',
+      rateOverrideReason: '',
+      holderName: '',
+      phone: '',
+      email: '',
       note: '',
     },
   })
 
   const checkInDate = form.watch('checkInDate')
   const checkOutDate = form.watch('checkOutDate')
-  const guestCount = form.watch('guestCount')
+  const guestCount = String(Number(form.watch('adultCount') || 0) + Number(form.watch('childCount') || 0))
+
+  const catalog = useQuery({
+    queryKey: ['booking-catalog'],
+    queryFn: () => apiGet<BookingCatalogResponse>('/booking-catalog'),
+  })
 
   const availability = useQuery({
     queryKey: ['availability', checkInDate, checkOutDate, guestCount],
@@ -92,9 +118,20 @@ function NewReservationPage() {
         apartmentId: Number(values.apartmentId),
         checkInDate: values.checkInDate,
         checkOutDate: values.checkOutDate,
-        guestCount: Number(values.guestCount),
+        adultCount: Number(values.adultCount),
+        childCount: Number(values.childCount),
+        ratePlanId: Number(values.ratePlanId),
         nightlyRate: values.nightlyRate || undefined,
         note: values.note || undefined,
+        contact: values.holderName?.trim()
+          ? {
+              source: 'RECEPTION',
+              holderName: values.holderName.trim(),
+              phone: values.phone?.trim() || undefined,
+              email: values.email?.trim() || undefined,
+              rateOverrideReason: values.rateOverrideReason?.trim() || undefined,
+            }
+          : undefined,
       }
       return apiPost<ReservationDetailsResponse>('/reservations', payload)
     },
@@ -133,12 +170,44 @@ function NewReservationPage() {
                 <Input id="res-checkout" type="date" {...form.register('checkOutDate')} />
               </Field>
             </div>
-            <Field label={t('reservations.guestCount')} htmlFor="res-guests" error={errors.guestCount?.message}>
-              <Input id="res-guests" type="number" min={1} {...form.register('guestCount')} />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t('reservations.adultCount')} htmlFor="res-adults" error={errors.adultCount?.message}>
+                <Input id="res-adults" type="number" min={1} {...form.register('adultCount')} />
+              </Field>
+              <Field label={t('reservations.childCount')} htmlFor="res-children" error={errors.childCount?.message}>
+                <Input id="res-children" type="number" min={0} {...form.register('childCount')} />
+              </Field>
+            </div>
+            <Field label={t('reservations.ratePlan')} htmlFor="res-rate-plan" error={errors.ratePlanId?.message}>
+              <Select id="res-rate-plan" {...form.register('ratePlanId')}>
+                <option value="">—</option>
+                {(catalog.data?.ratePlans ?? []).map((plan) => (
+                  <option key={plan.ratePlanId} value={plan.ratePlanId}>
+                    {plan.name}
+                    {plan.cancellationPolicyName ? ` · ${plan.cancellationPolicyName}` : ''}
+                  </option>
+                ))}
+              </Select>
             </Field>
             <Field label={t('reservations.nightlyRate')} htmlFor="res-rate" error={errors.nightlyRate?.message}>
               <Input id="res-rate" inputMode="decimal" placeholder={t('common.optional')} {...form.register('nightlyRate')} />
             </Field>
+            <Field label={t('reservations.holderName')} htmlFor="res-holder">
+              <Input id="res-holder" placeholder={t('common.optional')} {...form.register('holderName')} />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t('reservations.phone')} htmlFor="res-phone" error={errors.phone?.message}>
+                <Input id="res-phone" {...form.register('phone')} />
+              </Field>
+              <Field label={t('reservations.email')} htmlFor="res-email">
+                <Input id="res-email" type="email" {...form.register('email')} />
+              </Field>
+            </div>
+            {form.watch('nightlyRate') && form.watch('holderName') ? (
+              <Field label={t('reservations.rateOverrideReason')} htmlFor="res-rate-reason" error={errors.rateOverrideReason?.message}>
+                <Input id="res-rate-reason" {...form.register('rateOverrideReason')} />
+              </Field>
+            ) : null}
             <Field label={t('reservations.note')} htmlFor="res-note">
               <Textarea id="res-note" rows={3} {...form.register('note')} />
             </Field>
