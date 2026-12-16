@@ -8,12 +8,14 @@ import org.unibl.etf.blueStars.exceptions.DomainConflictException;
 import org.unibl.etf.blueStars.models.entities.AppUser;
 import org.unibl.etf.blueStars.models.entities.Payment;
 import org.unibl.etf.blueStars.models.entities.Reservation;
+import org.unibl.etf.blueStars.models.entities.ReservationStatusHistory;
 import org.unibl.etf.blueStars.models.enums.PaymentStatus;
 import org.unibl.etf.blueStars.models.enums.PaymentType;
 import org.unibl.etf.blueStars.models.enums.ReservationStatus;
 import org.unibl.etf.blueStars.models.enums.AuditEvent;
 import org.unibl.etf.blueStars.models.requests.CorrectPaymentRequest;
 import org.unibl.etf.blueStars.models.requests.RecordPaymentRequest;
+import org.unibl.etf.blueStars.models.requests.RefundPaymentRequest;
 import org.unibl.etf.blueStars.models.requests.ReversePaymentRequest;
 import org.unibl.etf.blueStars.models.responses.PaymentResponse;
 import org.unibl.etf.blueStars.models.responses.PaymentSummaryResponse;
@@ -21,6 +23,7 @@ import org.unibl.etf.blueStars.repositories.AppUserRepository;
 import org.unibl.etf.blueStars.repositories.DemoReceiptRepository;
 import org.unibl.etf.blueStars.repositories.PaymentRepository;
 import org.unibl.etf.blueStars.repositories.ReservationRepository;
+import org.unibl.etf.blueStars.repositories.ReservationStatusHistoryRepository;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -37,6 +40,8 @@ public class PaymentService {
     private final AppUserRepository appUserRepository;
     private final DemoReceiptRepository demoReceiptRepository;
     private final AuditLogService auditLogService;
+    private final ReservationPricingService reservationPricingService;
+    private final ReservationStatusHistoryRepository reservationStatusHistoryRepository;
 
     @Transactional(readOnly = true)
     public List<PaymentResponse> findAll(Integer reservationId) {
@@ -59,6 +64,7 @@ public class PaymentService {
                 || reservation.getStatus() == ReservationStatus.NO_SHOW) {
             throw new DomainConflictException("A new payment cannot be recorded for a cancelled or no-show reservation.");
         }
+        requireOpenDepositDeadline(reservation);
 
         BigDecimal amount = money(request.amount());
         ensureNetWithinObligation(reservation, netPaid(reservationId).add(amount));
@@ -66,6 +72,7 @@ public class PaymentService {
         Payment payment = new Payment();
         payment.setReservation(reservation);
         payment.setType(PaymentType.PAYMENT);
+        payment.setMethod(request.method());
         payment.setAmount(amount);
         payment.setReference(normalizeNullable(request.reference()));
         payment.setReason(normalizeNullable(request.note()) == null
@@ -74,6 +81,7 @@ public class PaymentService {
         AppUser actor = requireActor(actorEmail);
         payment.setRecordedBy(actor);
         Payment saved = paymentRepository.saveAndFlush(payment);
+        confirmWhenDepositIsCovered(reservation, actor);
         auditLogService.record(AuditEvent.PAYMENT_RECORDED, actor, reservation, reservation.getApartment(), null,
                 "Payment recorded.");
         return toResponse(saved);
@@ -89,10 +97,17 @@ public class PaymentService {
         ensureNotReversed(original);
 
         BigDecimal correction = money(request.amount());
+        if (correction.signum() > 0) {
+            if (reservation.getStatus() == ReservationStatus.CANCELLED
+                    || reservation.getStatus() == ReservationStatus.NO_SHOW) {
+                throw new DomainConflictException("A closed reservation cannot receive a positive correction.");
+            }
+            requireOpenDepositDeadline(reservation);
+        }
         if (correction.signum() == 0) {
             throw new IllegalArgumentException("Correction amount must not be zero.");
         }
-        BigDecimal effectiveOriginal = original.getAmount().add(correctionTotal(paymentId));
+        BigDecimal effectiveOriginal = remainingAmount(original);
         if (effectiveOriginal.add(correction).signum() < 0) {
             throw new DomainConflictException("A correction cannot reduce a payment below zero.");
         }
@@ -101,6 +116,7 @@ public class PaymentService {
         Payment payment = referencedEntry(
                 reservation, original, PaymentType.CORRECTION, correction, request.reason(), actorEmail);
         Payment saved = paymentRepository.saveAndFlush(payment);
+        confirmWhenDepositIsCovered(reservation, saved.getRecordedBy());
         auditLogService.record(AuditEvent.PAYMENT_CORRECTED, saved.getRecordedBy(), reservation,
                 reservation.getApartment(), null, "Payment corrected.");
         return toResponse(saved);
@@ -115,7 +131,7 @@ public class PaymentService {
         Payment original = requireOriginalPayment(reservationId, paymentId);
         ensureNotReversed(original);
 
-        BigDecimal remainingEffect = original.getAmount().add(correctionTotal(paymentId));
+        BigDecimal remainingEffect = remainingAmount(original);
         if (remainingEffect.signum() <= 0) {
             throw new DomainConflictException("The payment has no remaining amount to reverse.");
         }
@@ -130,6 +146,28 @@ public class PaymentService {
         return toResponse(saved);
     }
 
+    @Transactional
+    public PaymentResponse refund(
+            Integer reservationId, Long paymentId, RefundPaymentRequest request, String actorEmail
+    ) {
+        Reservation reservation = lockReservation(reservationId);
+        ensureReceiptNotIssued(reservationId);
+        Payment original = requireOriginalPayment(reservationId, paymentId);
+        ensureNotReversed(original);
+        BigDecimal amount = money(request.amount());
+        if (amount.signum() <= 0 || amount.compareTo(remainingAmount(original)) > 0) {
+            throw new DomainConflictException("The refund must be positive and cannot exceed the remaining payment.");
+        }
+        ensureNetWithinObligation(reservation, netPaid(reservationId).subtract(amount));
+        Payment refund = referencedEntry(
+                reservation, original, PaymentType.REFUND, amount.negate(), request.reason(), actorEmail);
+        refund.setReference(normalizeNullable(request.reference()));
+        Payment saved = paymentRepository.saveAndFlush(refund);
+        auditLogService.record(AuditEvent.PAYMENT_CORRECTED, saved.getRecordedBy(), reservation,
+                reservation.getApartment(), null, "Refund recorded.");
+        return toResponse(saved);
+    }
+
     private Payment referencedEntry(
             Reservation reservation,
             Payment original,
@@ -141,6 +179,7 @@ public class PaymentService {
         Payment payment = new Payment();
         payment.setReservation(reservation);
         payment.setType(type);
+        payment.setMethod(original.getMethod());
         payment.setAmount(amount);
         payment.setReferencedPayment(original);
         payment.setReason(reason.trim());
@@ -167,6 +206,15 @@ public class PaymentService {
     private void ensureReceiptNotIssued(Integer reservationId) {
         if (demoReceiptRepository.existsByReservationReservationId(reservationId)) {
             throw new DomainConflictException("Payments cannot change after a demo receipt is issued.");
+        }
+    }
+
+    private static void requireOpenDepositDeadline(Reservation reservation) {
+        if (reservation.getStatus() == ReservationStatus.EXPIRED
+                || (reservation.getStatus() == ReservationStatus.PENDING_DEPOSIT
+                && reservation.getDepositDueAt() != null
+                && !reservation.getDepositDueAt().isAfter(java.time.Instant.now()))) {
+            throw new DomainConflictException("The deposit deadline has passed.");
         }
     }
 
@@ -198,8 +246,8 @@ public class PaymentService {
         return money(paymentRepository.netPaid(reservationId));
     }
 
-    private BigDecimal correctionTotal(Long paymentId) {
-        return money(paymentRepository.correctionTotal(paymentId));
+    private BigDecimal remainingAmount(Payment original) {
+        return original.getAmount().add(money(paymentRepository.adjustmentTotal(original.getPaymentId())));
     }
 
     static PaymentStatus deriveStatus(BigDecimal netPaid, BigDecimal totalDue) {
@@ -209,16 +257,33 @@ public class PaymentService {
         return netPaid.compareTo(totalDue) < 0 ? PaymentStatus.PARTIALLY_PAID : PaymentStatus.PAID;
     }
 
-    static BigDecimal totalDue(Reservation reservation) {
-        long nights = ChronoUnit.DAYS.between(reservation.getCheckInDate(), reservation.getCheckOutDate());
-        return money(reservation.getNightlyRate().multiply(BigDecimal.valueOf(nights)));
+    BigDecimal totalDue(Reservation reservation) {
+        return reservationPricingService.totalDue(reservation);
     }
 
-    private static PaymentSummaryResponse toSummary(Reservation reservation, BigDecimal netPaid) {
-        BigDecimal totalDue = totalDue(reservation);
+    private void confirmWhenDepositIsCovered(Reservation reservation, AppUser actor) {
+        if (reservation.getStatus() != ReservationStatus.PENDING_DEPOSIT
+                || netPaid(reservation.getReservationId()).compareTo(reservation.getDepositRequired()) < 0) {
+            return;
+        }
+        reservation.setStatus(ReservationStatus.CONFIRMED);
+        ReservationStatusHistory history = new ReservationStatusHistory();
+        history.setReservation(reservation);
+        history.setStatus(ReservationStatus.CONFIRMED);
+        history.setChangedBy(actor);
+        history.setReason("Required deposit received.");
+        reservationStatusHistoryRepository.save(history);
+    }
+
+    private PaymentSummaryResponse toSummary(Reservation reservation, BigDecimal netPaid) {
+        boolean cancelledStay = switch (reservation.getStatus()) {
+            case CANCELLED, NO_SHOW, EXPIRED -> true;
+            default -> false;
+        };
+        BigDecimal totalDue = cancelledStay ? ZERO : totalDue(reservation);
         return new PaymentSummaryResponse(
-                reservation.getReservationId(), totalDue, netPaid, totalDue.subtract(netPaid),
-                deriveStatus(netPaid, totalDue));
+                reservation.getReservationId(), totalDue, netPaid, totalDue.subtract(netPaid).max(ZERO),
+                deriveStatus(netPaid, totalDue), cancelledStay ? netPaid : ZERO);
     }
 
     private static PaymentResponse toResponse(Payment payment) {
@@ -227,7 +292,7 @@ public class PaymentService {
                 payment.getAmount(), payment.getReferencedPayment() == null
                         ? null : payment.getReferencedPayment().getPaymentId(),
                 payment.getReference(), payment.getReason(), payment.getRecordedBy().getUserId(),
-                payment.getRecordedAt());
+                payment.getRecordedAt(), payment.getMethod());
     }
 
     private static BigDecimal money(BigDecimal value) {

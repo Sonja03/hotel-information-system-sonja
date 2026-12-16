@@ -12,6 +12,8 @@ import { isAxiosError } from "axios";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { parsePositiveId, requirePositiveId } from "@/src/util/idParams";
+import axiosInstance from "@/src/api/axiosInstance";
+import { API_URLS } from "@/src/util/apiConstants";
 
 const invalidateTaskDependencies = async (queryClient: ReturnType<typeof useQueryClient>) => {
   await Promise.all([
@@ -134,6 +136,9 @@ export const useStartTask = () => useTaskMutation((taskId: number) => taskWorkfl
 export const useBlockTask = () => useTaskMutation(({ taskId, reason }: { taskId: number; reason: string }) => taskWorkflowService.blockTask(requirePositiveId(taskId), reason));
 export const useResumeTask = () => useTaskMutation((taskId: number) => taskWorkflowService.resumeTask(requirePositiveId(taskId)));
 export const useCompleteTask = () => useTaskMutation((taskId: number) => taskWorkflowService.completeTask(requirePositiveId(taskId)));
+export const useCompleteChecklistItem = () => useTaskMutation((taskId: number) =>
+  axiosInstance.post(API_URLS.taskWorkflows.completeChecklist(requirePositiveId(taskId)))
+);
 export const useCancelTask = () => useTaskMutation(({ taskId, reason }: { taskId: number; reason: string }) => taskWorkflowService.cancelTask(requirePositiveId(taskId), reason));
 export const useUploadTaskAttachment = () => useTaskMutation(({ taskId, file }: { taskId: number; file: TaskUploadFile }) => taskWorkflowService.uploadAttachment(requirePositiveId(taskId), file));
 

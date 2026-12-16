@@ -36,8 +36,6 @@ const MENU_SECTIONS: MenuSection[] = [
       { id: "apartments", icon: "House", i18nKey: "menu.item.apartments" },
       { id: "reservations", icon: "BookOpen", i18nKey: "menu.item.reservations" },
       { id: "tasks", icon: "Wrench", i18nKey: "menu.item.tasks" },
-      { id: "expenses", icon: "Wallet", i18nKey: "menu.item.expenses" },
-      { id: "damages", icon: "TriangleAlert", i18nKey: "menu.item.damages" },
     ],
   },
   {
@@ -73,8 +71,6 @@ export default function Menu() {
         break;
       case "apartments":
       case "tasks":
-      case "expenses":
-      case "damages":
         router.push(`/(home)/${itemId}`);
         break;
       case "settings":

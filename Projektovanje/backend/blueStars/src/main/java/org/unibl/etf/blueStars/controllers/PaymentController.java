@@ -16,6 +16,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.unibl.etf.blueStars.configs.OpenApiConfig;
 import org.unibl.etf.blueStars.models.requests.CorrectPaymentRequest;
 import org.unibl.etf.blueStars.models.requests.RecordPaymentRequest;
+import org.unibl.etf.blueStars.models.requests.RefundPaymentRequest;
 import org.unibl.etf.blueStars.models.requests.ReversePaymentRequest;
 import org.unibl.etf.blueStars.models.responses.PaymentResponse;
 import org.unibl.etf.blueStars.models.responses.PaymentSummaryResponse;
@@ -63,6 +64,20 @@ public class PaymentController {
     ) {
         PaymentResponse response = paymentService.correct(
                 reservationId, paymentId, request, authentication.getName());
+        URI location = ServletUriComponentsBuilder.fromCurrentRequestUri().replacePath(
+                        "/api/v1/reservations/{reservationId}/payments/{newPaymentId}")
+                .buildAndExpand(reservationId, response.paymentId()).toUri();
+        return ResponseEntity.created(location).body(response);
+    }
+
+    @PostMapping("/{paymentId}/refunds")
+    public ResponseEntity<PaymentResponse> refund(
+            @PathVariable Integer reservationId,
+            @PathVariable Long paymentId,
+            @Valid @RequestBody RefundPaymentRequest request,
+            Authentication authentication
+    ) {
+        PaymentResponse response = paymentService.refund(reservationId, paymentId, request, authentication.getName());
         URI location = ServletUriComponentsBuilder.fromCurrentRequestUri().replacePath(
                         "/api/v1/reservations/{reservationId}/payments/{newPaymentId}")
                 .buildAndExpand(reservationId, response.paymentId()).toUri();

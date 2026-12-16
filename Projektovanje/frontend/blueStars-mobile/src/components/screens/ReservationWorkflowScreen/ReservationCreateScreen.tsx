@@ -1,5 +1,7 @@
-import { ReservationAvailabilityFilters } from "@/src/api/services/reservationWorkflowService";
+import { ReservationAvailabilityFilters, reservationWorkflowService } from "@/src/api/services/reservationWorkflowService";
+import { reservationWaitlistService, waitlistQueryKey } from "@/src/api/services/reservationWaitlistService";
 import { Icon } from "@/src/components/atoms/Icon/Icon";
+import DateTimePicker from "@/src/components/organisms/DateTimePicker/DateTimePicker";
 import { EmptyOrErrorState, FilterChip, PrimaryButton } from "@/src/components/screens/ReservationWorkflowScreen/ReservationWorkflowUi";
 import {
   formatDateKey,
@@ -11,22 +13,29 @@ import {
   normalizeDecimalInput,
 } from "@/src/components/screens/ReservationWorkflowScreen/reservationWorkflowHelpers";
 import { useApartmentTypes } from "@/src/hooks/useApartmentCatalog";
-import { useCreateReservation, useReservationAvailability } from "@/src/hooks/useReservationWorkflows";
+import { useBookingCatalog, useCreateReservation, useReservationAvailability } from "@/src/hooks/useReservationWorkflows";
 import { useTheme } from "@/src/providers/ThemeProvider";
-import { AvailableApartment, ReservationCreateRequest } from "@/src/types/types";
+import { AvailableApartment, BookingContact, ExtraService, RatePlan, ReservationCreateRequest, ReservationPricing, StayPackage } from "@/src/types/types";
 import { getUserFacingErrorMessage } from "@/src/util/apiError";
 import { isAxiosError } from "axios";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Calendar } from "react-native-calendars";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { parsePositiveId } from "@/src/util/idParams";
+import { ReservationContactFields } from "./ReservationContactFields";
+import { ReservationPriceBreakdown } from "./ReservationPriceBreakdown";
 
 type FormStep = 1 | 2 | 3;
 type DateField = "checkIn" | "checkOut";
 
 export default function ReservationCreateScreen() {
+  const params = useLocalSearchParams<{ waitlistId?: string }>();
+  const waitlistId = parsePositiveId(params.waitlistId);
+  const queryClient = useQueryClient();
   const { Colors } = useTheme();
   const { t, i18n } = useTranslation();
   const today = getLocalDateKey();
@@ -34,15 +43,54 @@ export default function ReservationCreateScreen() {
   const [dateField, setDateField] = useState<DateField>("checkIn");
   const [checkInDate, setCheckInDate] = useState("");
   const [checkOutDate, setCheckOutDate] = useState("");
-  const [guestCountText, setGuestCountText] = useState("1");
+  const [adultCountText, setAdultCountText] = useState("1");
+  const [childCountText, setChildCountText] = useState("0");
   const [apartmentTypeId, setApartmentTypeId] = useState<number>();
   const [selectedApartment, setSelectedApartment] = useState<AvailableApartment>();
   const [nightlyRate, setNightlyRate] = useState("");
+  const [ratePlanId, setRatePlanId] = useState<number>();
+  const [stayPackageId, setStayPackageId] = useState<number>();
+  const [selectedExtraServiceIds, setSelectedExtraServiceIds] = useState<number[]>([]);
+  const [extraQuantities, setExtraQuantities] = useState<Record<number, string>>({});
+  const [promotionCode, setPromotionCode] = useState("");
+  const [voucherCode, setVoucherCode] = useState("");
+  const [depositRequired, setDepositRequired] = useState("");
+  const [depositDeadline, setDepositDeadline] = useState<Date>();
   const [note, setNote] = useState("");
+  const [contact, setContact] = useState<BookingContact>({ source: "RECEPTION", holderName: "" });
   const [formError, setFormError] = useState("");
+  const [acceptedQuote, setAcceptedQuote] = useState<{ key: string; price: ReservationPricing }>();
+  const [loadedWaitlistId, setLoadedWaitlistId] = useState<number>();
+  const waitlist = useQuery({
+    queryKey: [...waitlistQueryKey, "detail", waitlistId],
+    queryFn: () => reservationWaitlistService.find(waitlistId!),
+    enabled: waitlistId !== null,
+  });
+  useEffect(() => {
+    const entry = waitlist.data;
+    if (!entry || entry.id === loadedWaitlistId || entry.closedAt || entry.checkInDate < getLocalDateKey()) {
+      return;
+    }
+    setCheckInDate(entry.checkInDate);
+    setCheckOutDate(entry.checkOutDate);
+    setAdultCountText(String(entry.adultCount));
+    setChildCountText(String(entry.childCount));
+    setContact({
+      source: "RECEPTION",
+      holderName: entry.contactName,
+      phone: entry.phone ?? undefined,
+      email: entry.email ?? undefined,
+      specialRequests: entry.note ?? undefined,
+    });
+    setLoadedWaitlistId(entry.id);
+    setStep(2);
+  }, [loadedWaitlistId, waitlist.data]);
 
-  const guestCount = Number(guestCountText);
-  const hasValidGuests = Number.isInteger(guestCount) && guestCount > 0;
+  const adultCount = Number(adultCountText);
+  const childCount = Number(childCountText);
+  const guestCount = adultCount + childCount;
+  const hasValidGuests = Number.isInteger(adultCount) && adultCount > 0
+    && Number.isInteger(childCount) && childCount >= 0 && guestCount > 0;
   const hasValidDates = isStayPeriodValid(checkInDate, checkOutDate);
   const isPastCheckIn = Boolean(checkInDate) && checkInDate < today;
   const availabilityFilters = useMemo<Omit<ReservationAvailabilityFilters, "page">>(
@@ -58,13 +106,27 @@ export default function ReservationCreateScreen() {
   );
   const availability = useReservationAvailability(availabilityFilters, hasValidDates && !isPastCheckIn && hasValidGuests);
   const apartmentTypes = useApartmentTypes();
+  const bookingCatalog = useBookingCatalog();
   const createReservation = useCreateReservation();
+  const quoteReservation = useMutation({ mutationFn: reservationWorkflowService.quote });
   const normalizedNightlyRate = normalizeDecimalInput(nightlyRate);
+  const normalizedDepositRequired = normalizeDecimalInput(depositRequired);
   const hasCustomRate = normalizedNightlyRate.length > 0;
+  const hasDepositRequired = normalizedDepositRequired.length > 0;
+  const quoteKey = JSON.stringify([selectedApartment?.apartmentId, checkInDate, checkOutDate, adultCount, childCount,
+    normalizedNightlyRate, ratePlanId, stayPackageId, selectedExtraServiceIds, extraQuantities, promotionCode, voucherCode,
+    normalizedDepositRequired, depositDeadline, note, contact, waitlistId]);
+  const reviewedPrice = acceptedQuote?.key === quoteKey ? acceptedQuote.price : undefined;
 
   useEffect(() => {
     setSelectedApartment(undefined);
-  }, [apartmentTypeId, checkInDate, checkOutDate, guestCount]);
+  }, [adultCount, apartmentTypeId, checkInDate, checkOutDate, childCount]);
+
+  useEffect(() => {
+    if (!ratePlanId && bookingCatalog.data?.ratePlans.length) {
+      setRatePlanId(bookingCatalog.data.ratePlans[0].ratePlanId);
+    }
+  }, [bookingCatalog.data?.ratePlans, ratePlanId]);
 
   const validateStay = () => {
     if (isPastCheckIn) {
@@ -106,44 +168,126 @@ export default function ReservationCreateScreen() {
     }
   };
 
-  const submit = () => {
+  const handleConflict = (error: unknown) => {
+    const code = isAxiosError(error) ? error.response?.data?.code : undefined;
+    switch (code) {
+      case "RESERVATION_UNAVAILABLE":
+        setStep(2);
+        setSelectedApartment(undefined);
+        setFormError(t("reservationWorkflow.errors.availabilityChanged"));
+        void availability.refetch();
+        break;
+      case "RESERVATION_PRICE_CHANGED":
+        setFormError(t("reservationWorkflow.booking.priceChanged"));
+        break;
+      case "RESERVATION_PROMOTION_INVALID":
+        setFormError(t("reservationWorkflow.booking.promotionInvalid"));
+        break;
+      case "RESERVATION_VOUCHER_INVALID":
+        setFormError(t("reservationWorkflow.booking.voucherInvalid"));
+        break;
+      case "RESERVATION_DEPOSIT_EXCEEDS_TOTAL":
+        setFormError(t("reservationWorkflow.booking.depositExceedsTotal"));
+        break;
+      default:
+        setFormError(getUserFacingErrorMessage(error, t("reservationWorkflow.errors.create")));
+    }
+    setAcceptedQuote(undefined);
+  };
+
+  const submit = (confirm: boolean) => {
     if (!selectedApartment) {
       setFormError(t("reservationWorkflow.validation.chooseApartment"));
+      return;
+    }
+    if (!ratePlanId) {
+      setFormError(t("reservationWorkflow.validation.ratePlan"));
       return;
     }
     if (hasCustomRate && !isValidDecimalAmount(normalizedNightlyRate)) {
       setFormError(t("reservationWorkflow.validation.nightlyRate"));
       return;
     }
+    if (hasDepositRequired && (!isValidDecimalAmount(normalizedDepositRequired) || Number(normalizedDepositRequired) <= 0)) {
+      setFormError(t("reservationWorkflow.validation.deposit"));
+      return;
+    }
     if (note.length > 256) {
       setFormError(t("reservationWorkflow.validation.note"));
       return;
     }
+    if (!contact.holderName.trim() || (contact.source !== "WALK_IN" && !contact.phone?.trim() && !contact.email?.trim())) {
+      setFormError(t("reservationWorkflow.booking.contactRequired"));
+      return;
+    }
+    if (contact.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim())) {
+      setFormError(t("reservationWorkflow.booking.invalidEmail"));
+      return;
+    }
+    if ((contact.source === "BOOKING_COM" || contact.source === "EXPEDIA") && !contact.externalReference?.trim()) {
+      setFormError(t("reservationWorkflow.booking.referenceRequired"));
+      return;
+    }
+    if ([contact.expectedArrival, contact.expectedDeparture].some((value) => value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value))) {
+      setFormError(t("reservationWorkflow.booking.invalidTime"));
+      return;
+    }
+    if (hasCustomRate && !contact.rateOverrideReason?.trim()) {
+      setFormError(t("reservationWorkflow.booking.overrideReasonRequired"));
+      return;
+    }
 
+    const extraServices = selectedExtraServiceIds.map((extraServiceId) => ({
+      extraServiceId,
+      quantity: Number(extraQuantities[extraServiceId] ?? "1"),
+    }));
+    if (extraServices.some(({ quantity }) => !Number.isInteger(quantity) || quantity <= 0)) {
+      setFormError(t("reservationWorkflow.booking.invalidQuantity"));
+      return;
+    }
     const request: ReservationCreateRequest = {
       apartmentId: selectedApartment.apartmentId,
       checkInDate,
       checkOutDate,
-      guestCount,
+      adultCount,
+      childCount,
+      ratePlanId,
       ...(hasCustomRate ? { nightlyRate: normalizedNightlyRate } : {}),
+      ...(stayPackageId ? { stayPackageId } : {}),
+      ...(promotionCode.trim() ? { promotionCode: promotionCode.trim().toUpperCase() } : {}),
+      ...(voucherCode.trim() ? { voucherCode: voucherCode.trim().toUpperCase() } : {}),
+      extraServices,
+      ...(waitlistId ? { waitlistId } : {}),
+      ...(hasDepositRequired ? { depositRequired: normalizedDepositRequired } : {}),
+      ...(hasDepositRequired && depositDeadline ? { depositDueAt: depositDeadline.toISOString() } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
+      contact: {
+        ...contact,
+        email: contact.email?.trim(),
+        expectedArrival: contact.expectedArrival || undefined,
+        expectedDeparture: contact.expectedDeparture || undefined,
+      },
     };
 
     setFormError("");
-    createReservation.mutate(request, {
+    if (!confirm || !reviewedPrice) {
+      setAcceptedQuote(undefined);
+      quoteReservation.mutate(request, {
+        onSuccess: (price) => setAcceptedQuote({ key: quoteKey, price }),
+        onError: handleConflict,
+      });
+      return;
+    }
+    createReservation.mutate({
+      ...request,
+      expectedTotal: reviewedPrice.totalDue.toFixed(2),
+      depositDueAt: reviewedPrice.depositDueAt ?? undefined,
+    }, {
       onSuccess: (reservation) => {
+        if (waitlistId) void queryClient.invalidateQueries({ queryKey: waitlistQueryKey });
         router.replace({ pathname: "/(home)/reservations/[id]", params: { id: String(reservation.reservationId) } });
       },
-      onError: (error) => {
-        if (isAxiosError(error) && error.response?.status === 409) {
-          setStep(2);
-          setSelectedApartment(undefined);
-          setFormError(t("reservationWorkflow.errors.availabilityChanged"));
-          void availability.refetch();
-          return;
-        }
-        setFormError(getUserFacingErrorMessage(error, t("reservationWorkflow.errors.create")));
-      },
+      onError: handleConflict,
     });
   };
 
@@ -155,11 +299,18 @@ export default function ReservationCreateScreen() {
           <Text style={[styles.subtitle, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.subtitle")}</Text>
           <StepIndicator currentStep={step} />
           {formError ? <View style={[styles.errorBox, { borderColor: Colors.error }]}><Icon name="CircleAlert" size={18} color={Colors.error} /><Text style={{ color: Colors.error, flex: 1 }}>{formError}</Text></View> : null}
-          {step === 1 ? (
+          {waitlistId && !loadedWaitlistId && waitlist.isPending
+            ? <ActivityIndicator color={Colors.primary} /> : null}
+          {waitlistId && !loadedWaitlistId && !waitlist.isPending
+            ? <Text accessibilityRole="alert" style={{ color: Colors.error }}>
+                {t("reservationWorkflow.waitlist.unavailable")}
+              </Text> : null}
+          {step === 1 && !waitlistId ? (
             <StayStep
               checkInDate={checkInDate}
               checkOutDate={checkOutDate}
-              guestCountText={guestCountText}
+              adultCountText={adultCountText}
+              childCountText={childCountText}
               apartmentTypeId={apartmentTypeId}
               dateField={dateField}
               today={today}
@@ -167,7 +318,8 @@ export default function ReservationCreateScreen() {
               onDateSelect={selectDate}
               onCheckInChange={setCheckInDate}
               onCheckOutChange={setCheckOutDate}
-              onGuestsChange={setGuestCountText}
+              onAdultCountChange={setAdultCountText}
+              onChildCountChange={setChildCountText}
               onTypeChange={setApartmentTypeId}
               apartmentTypes={apartmentTypes.data?.content ?? []}
               typesLoading={apartmentTypes.isPending}
@@ -185,7 +337,11 @@ export default function ReservationCreateScreen() {
               onRetry={() => void availability.refetch()}
               onLoadMore={() => void availability.fetchNextPage()}
               onSelect={setSelectedApartment}
-              onBack={() => setStep(1)}
+              onBack={() => waitlistId ? router.back() : setStep(1)}
+              onJoinWaitlist={waitlistId ? undefined : () => router.push({
+                pathname: "/(home)/reservations/waitlist",
+                params: { arrival: checkInDate, departure: checkOutDate, adults: adultCountText, children: childCountText },
+              })}
               onContinue={() => selectedApartment && setStep(3)}
             />
           ) : null}
@@ -194,15 +350,39 @@ export default function ReservationCreateScreen() {
               apartment={selectedApartment}
               checkInDate={checkInDate}
               checkOutDate={checkOutDate}
-              guestCount={guestCount}
+              adultCount={adultCount}
+              childCount={childCount}
               nightlyRate={nightlyRate}
+              ratePlans={bookingCatalog.data?.ratePlans ?? []}
+              selectedRatePlanId={ratePlanId}
+              onRatePlanChange={setRatePlanId}
+              stayPackages={bookingCatalog.data?.stayPackages ?? []}
+              selectedStayPackageId={stayPackageId}
+              onStayPackageChange={setStayPackageId}
+              extraServices={bookingCatalog.data?.extraServices ?? []}
+              selectedExtraServiceIds={selectedExtraServiceIds}
+              extraQuantities={extraQuantities}
+              onExtraQuantityChange={(id, quantity) => setExtraQuantities((current) => ({ ...current, [id]: quantity }))}
+              onToggleExtraService={(id) => setSelectedExtraServiceIds((current) =>
+                current.includes(id) ? current.filter((value) => value !== id) : [...current, id]
+              )}
+              promotionCode={promotionCode}
+              voucherCode={voucherCode}
+              depositRequired={depositRequired}
+              depositDeadline={depositDeadline}
+              onDepositDeadlineChange={setDepositDeadline}
               note={note}
               locale={i18n.language}
-              isSubmitting={createReservation.isPending}
+              isSubmitting={createReservation.isPending || quoteReservation.isPending}
+              contactFields={<ReservationContactFields value={contact} onChange={setContact} customRate={hasCustomRate} />}
+              reviewedPrice={reviewedPrice}
               onNightlyRateChange={setNightlyRate}
+              onPromotionCodeChange={setPromotionCode}
+              onVoucherCodeChange={setVoucherCode}
+              onDepositRequiredChange={setDepositRequired}
               onNoteChange={setNote}
               onBack={() => setStep(2)}
-              onSubmit={submit}
+              onSubmit={() => submit(Boolean(reviewedPrice))}
             />
           ) : null}
         </ScrollView>
@@ -218,10 +398,10 @@ function StepIndicator({ currentStep }: { currentStep: FormStep }) {
 }
 
 function StayStep({
-  checkInDate, checkOutDate, guestCountText, apartmentTypeId, dateField, today, onDateFieldChange, onDateSelect, onCheckInChange, onCheckOutChange, onGuestsChange, onTypeChange, apartmentTypes, typesLoading, onContinue,
+  checkInDate, checkOutDate, adultCountText, childCountText, apartmentTypeId, dateField, today, onDateFieldChange, onDateSelect, onCheckInChange, onCheckOutChange, onAdultCountChange, onChildCountChange, onTypeChange, apartmentTypes, typesLoading, onContinue,
 }: {
-  checkInDate: string; checkOutDate: string; guestCountText: string; apartmentTypeId?: number; dateField: DateField; today: string;
-  onDateFieldChange: (value: DateField) => void; onDateSelect: (value: string) => void; onCheckInChange: (value: string) => void; onCheckOutChange: (value: string) => void; onGuestsChange: (value: string) => void; onTypeChange: (value?: number) => void;
+  checkInDate: string; checkOutDate: string; adultCountText: string; childCountText: string; apartmentTypeId?: number; dateField: DateField; today: string;
+  onDateFieldChange: (value: DateField) => void; onDateSelect: (value: string) => void; onCheckInChange: (value: string) => void; onCheckOutChange: (value: string) => void; onAdultCountChange: (value: string) => void; onChildCountChange: (value: string) => void; onTypeChange: (value?: number) => void;
   apartmentTypes: { apartmentTypeId: number; name: string }[]; typesLoading: boolean; onContinue: () => void;
 }) {
   const { Colors } = useTheme();
@@ -241,47 +421,126 @@ function StayStep({
       onDayPress={(day) => onDateSelect(day.dateString)}
       theme={{ calendarBackground: Colors.background, dayTextColor: Colors.textPrimary, monthTextColor: Colors.textPrimary, arrowColor: Colors.primary, todayTextColor: Colors.primary }}
     />
-    <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.guestCount")}</Text>
-    <TextInput value={guestCountText} onChangeText={onGuestsChange} keyboardType="number-pad" accessibilityLabel={t("reservationWorkflow.create.guestCount")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+    <View style={styles.guestInputs}>
+      <View style={styles.guestInput}><Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.adults")}</Text><TextInput value={adultCountText} onChangeText={onAdultCountChange} keyboardType="number-pad" accessibilityLabel={t("reservationWorkflow.create.adultCountLabel")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} /></View>
+      <View style={styles.guestInput}><Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.children")}</Text><TextInput value={childCountText} onChangeText={onChildCountChange} keyboardType="number-pad" accessibilityLabel={t("reservationWorkflow.create.childCountLabel")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} /></View>
+    </View>
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.type")}</Text>
     {typesLoading ? <ActivityIndicator color={Colors.primary} /> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}><FilterChip label={t("reservationWorkflow.create.allTypes")} selected={!apartmentTypeId} onPress={() => onTypeChange(undefined)} />{apartmentTypes.map((type) => <FilterChip key={type.apartmentTypeId} label={type.name} selected={apartmentTypeId === type.apartmentTypeId} onPress={() => onTypeChange(type.apartmentTypeId)} />)}</ScrollView>}
     <PrimaryButton label={t("reservationWorkflow.create.searchAvailability")} onPress={onContinue} icon="ChevronRight" />
   </View>;
 }
 
-function AvailabilityStep({ apartments, selectedApartmentId, isLoading, isError, hasNextPage, isLoadingMore, onRetry, onLoadMore, onSelect, onBack, onContinue }: {
+function AvailabilityStep({ apartments, selectedApartmentId, isLoading, isError, hasNextPage, isLoadingMore, onRetry, onLoadMore, onSelect, onBack, onContinue, onJoinWaitlist }: {
   apartments: AvailableApartment[]; selectedApartmentId?: number; isLoading: boolean; isError: boolean; hasNextPage: boolean; isLoadingMore: boolean; onRetry: () => void; onLoadMore: () => void; onSelect: (value: AvailableApartment) => void; onBack: () => void; onContinue: () => void;
+  onJoinWaitlist?: () => void;
 }) {
   const { Colors } = useTheme();
   const { t } = useTranslation();
   return <View style={styles.stepContent}>
     <Text style={[styles.sectionTitle, { color: Colors.textPrimary }]}>{t("reservationWorkflow.create.availabilityTitle")}</Text>
     {isLoading ? <View style={styles.centered}><ActivityIndicator size="large" color={Colors.primary} /><Text style={{ color: Colors.textSecondary }}>{t("reservationWorkflow.create.loadingAvailability")}</Text></View> : isError ? <EmptyOrErrorState icon="CircleAlert" title={t("reservationWorkflow.errors.availabilityTitle")} description={t("reservationWorkflow.errors.availabilityDescription")} retryLabel={t("reservationWorkflow.common.retry")} onRetry={onRetry} /> : apartments.length === 0 ? <EmptyOrErrorState icon="SearchX" title={t("reservationWorkflow.create.emptyAvailabilityTitle")} description={t("reservationWorkflow.create.emptyAvailabilityDescription")} /> : <View style={styles.availableList}>{apartments.map((apartment) => <AvailableApartmentCard key={apartment.apartmentId} apartment={apartment} selected={apartment.apartmentId === selectedApartmentId} onPress={() => onSelect(apartment)} />)}{hasNextPage ? <Pressable accessibilityRole="button" onPress={onLoadMore} disabled={isLoadingMore}><Text style={{ color: Colors.primary, fontWeight: "700" }}>{isLoadingMore ? t("reservationWorkflow.common.loading") : t("reservationWorkflow.create.loadMore")}</Text></Pressable> : null}</View>}
+    {onJoinWaitlist && !isLoading && !isError && !apartments.length ? (
+      <PrimaryButton label={t("reservationWorkflow.waitlist.add")} onPress={onJoinWaitlist} icon="Plus" />
+    ) : null}
     <View style={styles.actionRow}><SecondaryButton label={t("reservationWorkflow.common.back")} onPress={onBack} /><View style={styles.actionGrow}><PrimaryButton label={t("reservationWorkflow.common.continue")} onPress={onContinue} disabled={!selectedApartmentId} icon="ChevronRight" /></View></View>
   </View>;
 }
 
-function ConfirmationStep({ apartment, checkInDate, checkOutDate, guestCount, nightlyRate, note, locale, isSubmitting, onNightlyRateChange, onNoteChange, onBack, onSubmit }: {
-  apartment: AvailableApartment; checkInDate: string; checkOutDate: string; guestCount: number; nightlyRate: string; note: string; locale: string; isSubmitting: boolean; onNightlyRateChange: (value: string) => void; onNoteChange: (value: string) => void; onBack: () => void; onSubmit: () => void;
+function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, childCount, nightlyRate, ratePlans, selectedRatePlanId, onRatePlanChange, stayPackages, selectedStayPackageId, onStayPackageChange, extraServices, selectedExtraServiceIds, extraQuantities, onExtraQuantityChange, onToggleExtraService, promotionCode, voucherCode, depositRequired, depositDeadline, onDepositDeadlineChange, note, locale, isSubmitting, contactFields, reviewedPrice, onNightlyRateChange, onPromotionCodeChange, onVoucherCodeChange, onDepositRequiredChange, onNoteChange, onBack, onSubmit }: {
+  apartment: AvailableApartment; checkInDate: string; checkOutDate: string; adultCount: number; childCount: number; nightlyRate: string;
+  ratePlans: RatePlan[]; selectedRatePlanId?: number; onRatePlanChange: (value: number) => void;
+  stayPackages: StayPackage[]; selectedStayPackageId?: number; onStayPackageChange: (value?: number) => void;
+  extraServices: ExtraService[]; selectedExtraServiceIds: number[]; onToggleExtraService: (value: number) => void;
+  extraQuantities: Record<number, string>; onExtraQuantityChange: (id: number, quantity: string) => void;
+  depositDeadline?: Date; onDepositDeadlineChange: (date?: Date) => void;
+  promotionCode: string; voucherCode: string; depositRequired: string; note: string; locale: string; isSubmitting: boolean;
+  contactFields: React.ReactNode; reviewedPrice?: ReservationPricing;
+  onNightlyRateChange: (value: string) => void; onPromotionCodeChange: (value: string) => void; onVoucherCodeChange: (value: string) => void; onDepositRequiredChange: (value: string) => void; onNoteChange: (value: string) => void; onBack: () => void; onSubmit: () => void;
 }) {
   const { Colors } = useTheme();
   const { t } = useTranslation();
+  const [choosingDeadline, setChoosingDeadline] = useState(false);
   return <View style={styles.stepContent}>
     <Text style={[styles.sectionTitle, { color: Colors.textPrimary }]}>{t("reservationWorkflow.create.confirmTitle")}</Text>
     <View style={[styles.summaryCard, { borderColor: Colors.divider, backgroundColor: Colors.background }]}>
       <Text style={[styles.summaryApartment, { color: Colors.textPrimary }]}>{apartment.name}</Text>
       <Text style={{ color: Colors.textSecondary }}>{apartment.address}</Text>
       <Text style={{ color: Colors.textSecondary }}>{formatDateKey(checkInDate, locale)} — {formatDateKey(checkOutDate, locale)}</Text>
-      <Text style={{ color: Colors.textSecondary }}>{getNights(checkInDate, checkOutDate)} {t("reservationWorkflow.common.nights")} · {guestCount} {t("reservationWorkflow.common.guests")}</Text>
+      <Text style={{ color: Colors.textSecondary }}>{getNights(checkInDate, checkOutDate)} {t("reservationWorkflow.common.nights")} · {t("reservationWorkflow.create.guestSummary", { adults: adultCount, children: childCount })}</Text>
       <Text style={{ color: Colors.textSecondary }}>{t("reservationWorkflow.create.defaultNightlyRate")}: {" "}{formatMoney(apartment.defaultNightlyRate, t("reservationWorkflow.common.currency"))}</Text>
     </View>
+    <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.ratePlan")}</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      {ratePlans.map((ratePlan) => <FilterChip key={ratePlan.ratePlanId} label={ratePlan.name + " (+" + formatMoney(ratePlan.boardSupplementPerNight, t("reservationWorkflow.common.currency")) + t("reservationWorkflow.create.perNight") + ")"} selected={selectedRatePlanId === ratePlan.ratePlanId} onPress={() => onRatePlanChange(ratePlan.ratePlanId)} />)}
+    </ScrollView>
+    <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.stayPackage")}</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <FilterChip label={t("reservationWorkflow.create.noStayPackage")} selected={!selectedStayPackageId} onPress={() => onStayPackageChange(undefined)} />
+      {stayPackages.map((stayPackage) => <FilterChip key={stayPackage.stayPackageId} label={stayPackage.name + " (" + formatMoney(stayPackage.price, t("reservationWorkflow.common.currency")) + ")"} selected={selectedStayPackageId === stayPackage.stayPackageId} onPress={() => onStayPackageChange(stayPackage.stayPackageId)} />)}
+    </ScrollView>
+    {stayPackages.filter((item) => item.stayPackageId === selectedStayPackageId && item.description)
+      .map((item) => <Text key={item.stayPackageId} style={[styles.helper, { color: Colors.textSecondary }]}>{item.description}</Text>)}
+    <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.extraServices")}</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      {extraServices.map((extraService) => {
+        const unit = t(extraService.pricingUnit === "PER_NIGHT" ? "reservationWorkflow.booking.perNight" : "reservationWorkflow.booking.perStay");
+        return <FilterChip key={extraService.extraServiceId}
+          label={`${extraService.name} · ${formatMoney(extraService.price, t("reservationWorkflow.common.currency"))} ${unit}`}
+          selected={selectedExtraServiceIds.includes(extraService.extraServiceId)}
+          onPress={() => onToggleExtraService(extraService.extraServiceId)} />;
+      })}
+    </ScrollView>
+    {extraServices.filter(({ extraServiceId }) => selectedExtraServiceIds.includes(extraServiceId)).map((service) => {
+      const label = t("reservationWorkflow.booking.extraQuantity", { name: service.name });
+      return <View key={service.extraServiceId}>
+        <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{label}</Text>
+        <TextInput value={extraQuantities[service.extraServiceId] ?? "1"}
+          onChangeText={(value) => onExtraQuantityChange(service.extraServiceId, value.replace(/[^0-9]/g, ""))}
+          accessibilityLabel={label} keyboardType="number-pad" maxLength={3}
+          style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+      </View>;
+    })}
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.overrideRate")}</Text>
     <TextInput value={nightlyRate} onChangeText={onNightlyRateChange} keyboardType="decimal-pad" placeholder={t("reservationWorkflow.create.overridePlaceholder")} placeholderTextColor={Colors.tertiary} accessibilityLabel={t("reservationWorkflow.create.overrideRate")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
     <Text style={[styles.helper, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.overrideHint")}</Text>
+    <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.promotionCode")}</Text>
+    <TextInput value={promotionCode} onChangeText={onPromotionCodeChange} autoCapitalize="characters" maxLength={40} placeholder={t("reservationWorkflow.create.promotionPlaceholder")} placeholderTextColor={Colors.tertiary} accessibilityLabel={t("reservationWorkflow.create.promotionCode")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+    <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.voucher")}</Text>
+    <TextInput value={voucherCode} onChangeText={onVoucherCodeChange} autoCapitalize="characters" maxLength={40} placeholder={t("reservationWorkflow.create.voucherPlaceholder")} placeholderTextColor={Colors.tertiary} accessibilityLabel={t("reservationWorkflow.create.voucher")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+    <Text style={[styles.helper, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.voucherHint")}</Text>
+    <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.deposit")}</Text>
+    <TextInput value={depositRequired} onChangeText={onDepositRequiredChange} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={Colors.tertiary} accessibilityLabel={t("reservationWorkflow.create.deposit")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+    <Text style={[styles.helper, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.depositHint")}</Text>
+    {Number(normalizeDecimalInput(depositRequired)) > 0 ? <View style={styles.stepContent}>
+      <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.booking.setDepositDeadline")}</Text>
+      <View style={styles.actionRow}>
+        <SecondaryButton label={depositDeadline?.toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })
+          ?? t("reservationWorkflow.booking.defaultDepositDeadline")} onPress={() => setChoosingDeadline(true)} />
+        {depositDeadline ? <SecondaryButton label={t("reservationWorkflow.filters.reset")}
+          onPress={() => onDepositDeadlineChange()} /> : null}
+      </View>
+      <DateTimePicker visible={choosingDeadline} initialValue={depositDeadline ?? null}
+        onClose={() => setChoosingDeadline(false)} minimumDate={new Date()}
+        onConfirm={(date) => { onDepositDeadlineChange(date); setChoosingDeadline(false); }} />
+    </View> : null}
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.note")}</Text>
     <TextInput value={note} onChangeText={onNoteChange} maxLength={256} multiline accessibilityLabel={t("reservationWorkflow.create.note")} style={[styles.input, styles.noteInput, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
     <Text style={[styles.helper, { color: Colors.textSecondary }]}>{note.length}/256</Text>
-    <View style={styles.actionRow}><SecondaryButton label={t("reservationWorkflow.common.back")} onPress={onBack} /><View style={styles.actionGrow}><PrimaryButton label={t("reservationWorkflow.create.create")} onPress={onSubmit} loading={isSubmitting} icon="Save" /></View></View>
+    {contactFields}
+    {reviewedPrice && (
+      <View style={[styles.summaryCard, { borderColor: Colors.primary, backgroundColor: Colors.background }]}>
+        <Text style={[styles.sectionTitle, { color: Colors.textPrimary }]}>{t("reservationWorkflow.booking.reviewTitle")}</Text>
+        <ReservationPriceBreakdown pricing={reviewedPrice} />
+      </View>
+    )}
+    <View style={styles.actionRow}>
+      <SecondaryButton label={t("reservationWorkflow.common.back")} onPress={onBack} />
+      <View style={styles.actionGrow}>
+        <PrimaryButton label={reviewedPrice ? t("reservationWorkflow.create.create") : t("reservationWorkflow.booking.review")}
+          onPress={onSubmit} loading={isSubmitting} icon={reviewedPrice ? "Save" : "ClipboardCheck"} />
+      </View>
+    </View>
   </View>;
 }
 
@@ -302,5 +561,5 @@ function SecondaryButton({ label, onPress }: { label: string; onPress: () => voi
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 }, content: { padding: 16, paddingBottom: 32, gap: 12 }, title: { fontSize: 24, fontWeight: "700" }, subtitle: { fontSize: 14, lineHeight: 20 }, steps: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginVertical: 4 }, stepItem: { flex: 1, alignItems: "center", gap: 4 }, stepCircle: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" }, stepNumber: { fontSize: 13, fontWeight: "700" }, stepLabel: { fontSize: 11, fontWeight: "600", textAlign: "center" }, errorBox: { borderWidth: 1, borderRadius: 12, padding: 11, flexDirection: "row", gap: 8, alignItems: "center" }, stepContent: { gap: 10 }, sectionTitle: { fontSize: 18, fontWeight: "700" }, dateButtons: { flexDirection: "row", gap: 8 }, dateButton: { flex: 1, minHeight: 62, borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 }, fieldLabel: { fontSize: 13, fontWeight: "700", marginTop: 2 }, input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 15 }, noteInput: { minHeight: 94, textAlignVertical: "top", paddingTop: 11 }, chips: { gap: 8, paddingRight: 4 }, centered: { minHeight: 160, alignItems: "center", justifyContent: "center", gap: 12 }, availableList: { gap: 9 }, availableCard: { borderWidth: 1, borderRadius: 14, padding: 13, flexDirection: "row", alignItems: "center", gap: 12 }, availableCopy: { flex: 1, gap: 3 }, summaryCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 5 }, summaryApartment: { fontSize: 16, fontWeight: "700" }, helper: { fontSize: 12, lineHeight: 17 }, actionRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 5 }, actionGrow: { flex: 1 }, secondaryButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
+  screen: { flex: 1 }, content: { padding: 16, paddingBottom: 32, gap: 12 }, title: { fontSize: 24, fontWeight: "700" }, subtitle: { fontSize: 14, lineHeight: 20 }, steps: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginVertical: 4 }, stepItem: { flex: 1, alignItems: "center", gap: 4 }, stepCircle: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" }, stepNumber: { fontSize: 13, fontWeight: "700" }, stepLabel: { fontSize: 11, fontWeight: "600", textAlign: "center" }, errorBox: { borderWidth: 1, borderRadius: 12, padding: 11, flexDirection: "row", gap: 8, alignItems: "center" }, stepContent: { gap: 10 }, sectionTitle: { fontSize: 18, fontWeight: "700" }, dateButtons: { flexDirection: "row", gap: 8 }, dateButton: { flex: 1, minHeight: 62, borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 }, fieldLabel: { fontSize: 13, fontWeight: "700", marginTop: 2 }, guestInputs: { flexDirection: "row", gap: 10 }, guestInput: { flex: 1, gap: 4 }, input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 15 }, noteInput: { minHeight: 94, textAlignVertical: "top", paddingTop: 11 }, chips: { gap: 8, paddingRight: 4 }, centered: { minHeight: 160, alignItems: "center", justifyContent: "center", gap: 12 }, availableList: { gap: 9 }, availableCard: { borderWidth: 1, borderRadius: 14, padding: 13, flexDirection: "row", alignItems: "center", gap: 12 }, availableCopy: { flex: 1, gap: 3 }, summaryCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 5 }, summaryApartment: { fontSize: 16, fontWeight: "700" }, helper: { fontSize: 12, lineHeight: 17 }, actionRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 5 }, actionGrow: { flex: 1 }, secondaryButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
 });

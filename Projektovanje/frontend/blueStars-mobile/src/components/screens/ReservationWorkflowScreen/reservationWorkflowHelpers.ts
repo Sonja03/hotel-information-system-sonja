@@ -70,7 +70,8 @@ export const formatDateKey = (dateKey: string, locale: string) => {
   );
 };
 
-export const formatMoney = (amount: string, currency: string) => `${amount} ${currency}`;
+export const formatMoney = (amount: number | string, currency: string) =>
+  `${typeof amount === "number" ? amount.toFixed(2) : amount} ${currency}`;
 
 export const normalizeDecimalInput = (value: string) => value.trim().replace(",", ".");
 
@@ -78,6 +79,10 @@ export const isValidDecimalAmount = (value: string) => /^\d+(?:\.\d{1,2})?$/.tes
 
 export const getStatusColor = (status: ReservationStatus, colors: { success: string; error: string; accent: string; primary: string }) => {
   switch (status) {
+    case "DRAFT":
+      return colors.accent;
+    case "PENDING_DEPOSIT":
+      return colors.accent;
     case "CONFIRMED":
       return colors.primary;
     case "CHECKED_IN":
@@ -85,6 +90,7 @@ export const getStatusColor = (status: ReservationStatus, colors: { success: str
     case "CHECKED_OUT":
       return colors.accent;
     case "CANCELLED":
+    case "EXPIRED":
     case "NO_SHOW":
       return colors.error;
   }

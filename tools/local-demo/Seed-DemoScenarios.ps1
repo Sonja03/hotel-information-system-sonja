@@ -86,7 +86,8 @@ function Ensure-ScenarioReservation([hashtable]$Definition) {
     }
     $created = Invoke-LocalDemoApi -Method POST -ApiBaseUrl $ApiBaseUrl -Path '/reservations' -Token $Definition.creatorToken -Body @{
         apartmentId = $Definition.apartment.apartmentId; checkInDate = $Definition.checkIn; checkOutDate = $Definition.checkOut
-        guestCount = $Definition.guestCount; nightlyRate = $Definition.nightlyRate; note = $Definition.marker
+        adultCount = $Definition.guestCount; childCount = 0; ratePlanId = $roomOnlyRatePlan.ratePlanId
+        nightlyRate = $Definition.nightlyRate; note = $Definition.marker
     }
     Write-LocalDemoStatus -Status 'created' -Resource "reservation $($Definition.code)"
     return $created
@@ -267,6 +268,8 @@ try {
     $managerToken = Login-Demo $ManagerEmail
     $agentOneToken = Login-Demo 'demo.agent.one@bluestars.local'
     $agentTwoToken = Login-Demo 'demo.agent.two@bluestars.local'
+    $bookingCatalog = Invoke-LocalDemoApi -Method GET -ApiBaseUrl $ApiBaseUrl -Path '/booking-catalog' -Token $agentOneToken
+    $roomOnlyRatePlan = Require-DemoResource ($bookingCatalog.ratePlans | Where-Object { $_.boardType -eq 'ROOM_ONLY' -and $_.boardSupplementPerNight -eq 0 } | Select-Object -First 1) 'Room-only rate plan without a surcharge'
     $users = @{}
     foreach ($email in @('demo.agent.one@bluestars.local', 'demo.agent.two@bluestars.local', 'demo.worker.cleaning@bluestars.local', 'demo.worker.electrical@bluestars.local', 'demo.worker.plumbing@bluestars.local', 'demo.worker.general_maintenance@bluestars.local', 'demo.worker.inspection@bluestars.local', 'demo.worker.apartment_preparation@bluestars.local')) { $users[$email] = Require-DemoResource (Find-DemoUser $email) "Demo user $email" }
     $workerTokens = @{}

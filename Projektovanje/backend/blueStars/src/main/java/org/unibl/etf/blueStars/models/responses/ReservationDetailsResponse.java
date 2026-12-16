@@ -1,6 +1,7 @@
 package org.unibl.etf.blueStars.models.responses;
 
 import org.unibl.etf.blueStars.models.enums.ReservationStatus;
+import org.unibl.etf.blueStars.models.entities.BookingContact;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -14,6 +15,9 @@ public record ReservationDetailsResponse(
         LocalDate checkOutDate,
         long nights,
         Integer guestCount,
+        Integer adultCount,
+        Integer childCount,
+        String confirmationCode,
         BigDecimal nightlyRate,
         BigDecimal totalPrice,
         String note,
@@ -27,6 +31,8 @@ public record ReservationDetailsResponse(
         Instant checkedOutAt,
         Long version,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        BookingContact contact,
+        Instant depositDueAt
 ) {
 }

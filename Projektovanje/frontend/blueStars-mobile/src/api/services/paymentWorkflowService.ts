@@ -4,6 +4,7 @@ import {
   Payment,
   PaymentSummary,
   RecordPaymentRequest,
+  RefundPaymentRequest,
   ReversePaymentRequest,
 } from "@/src/types/types";
 import { API_URLS } from "@/src/util/apiConstants";
@@ -15,6 +16,7 @@ const toPaymentSummary = (summary: PaymentSummary): PaymentSummary => ({
   totalDue: String(summary.totalDue),
   netPaid: String(summary.netPaid),
   outstandingBalance: String(summary.outstandingBalance),
+  refundDue: String(summary.refundDue ?? 0),
 });
 
 export const paymentWorkflowQueryKeys = {
@@ -55,6 +57,13 @@ export const paymentWorkflowService = {
     const response = await axiosInstance.post<Payment>(
       API_URLS.paymentWorkflows.correction(reservationId, paymentId),
       request
+    );
+    return toPayment(response.data);
+  },
+
+  refundPayment: async (reservationId: number, paymentId: number, request: RefundPaymentRequest): Promise<Payment> => {
+    const response = await axiosInstance.post<Payment>(
+      API_URLS.paymentWorkflows.refund(reservationId, paymentId), request
     );
     return toPayment(response.data);
   },

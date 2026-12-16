@@ -33,6 +33,7 @@ public class CheckInService {
     private final GuestBookEntryRepository guestBookEntryRepository;
     private final AppUserRepository appUserRepository;
     private final AuditLogService auditLogService;
+    private final ReservationPricingService reservationPricingService;
 
     @Transactional
     public CheckInClaimResponse claim(Integer reservationId, String actorEmail) {
@@ -110,7 +111,7 @@ public class CheckInService {
         Reservation reservation = lockReservation(reservationId);
         if (reservation.getStatus() == ReservationStatus.CHECKED_IN) {
             return new CheckInResponse(
-                    ReservationService.toResponse(reservation),
+                    toReservationResponse(reservation),
                     Math.toIntExact(guestBookEntryRepository.countByReservationReservationId(reservationId)),
                     reservation.getCheckedInBy().getUserId(), reservation.getCheckedInAt());
         }
@@ -155,7 +156,7 @@ public class CheckInService {
         reservationRepository.flush();
 
         return new CheckInResponse(
-                ReservationService.toResponse(reservation), entries.size(), actor.getUserId(), now);
+                toReservationResponse(reservation), entries.size(), actor.getUserId(), now);
     }
 
     private Reservation lockClaimableReservation(Integer reservationId) {
@@ -261,6 +262,24 @@ public class CheckInService {
                 reservation.getReservationId(), claimedBy == null ? null : claimedBy.getUserId(),
                 claimedBy == null ? null : claimedBy.getName() + " " + claimedBy.getSurname(),
                 reservation.getCheckInClaimedAt());
+    }
+
+    private org.unibl.etf.blueStars.models.responses.ReservationDetailsResponse toReservationResponse(Reservation reservation) {
+        long nights = java.time.temporal.ChronoUnit.DAYS.between(reservation.getCheckInDate(), reservation.getCheckOutDate());
+        return new org.unibl.etf.blueStars.models.responses.ReservationDetailsResponse(
+                reservation.getReservationId(), reservation.getApartment().getApartmentId(),
+                reservation.getApartment().getName(), reservation.getCheckInDate(), reservation.getCheckOutDate(),
+                nights, reservation.getGuestQuantity(), reservation.getAdultCount(), reservation.getChildCount(),
+                reservation.getConfirmationCode(), reservation.getNightlyRate(),
+                reservationPricingService.totalDue(reservation), reservation.getNote(), reservation.getStatus(),
+                reservation.getCreatedBy().getUserId(),
+                reservation.getCheckInClaimedBy() == null ? null : reservation.getCheckInClaimedBy().getUserId(),
+                reservation.getCheckInClaimedAt(),
+                reservation.getCheckedInBy() == null ? null : reservation.getCheckedInBy().getUserId(),
+                reservation.getCheckedInAt(),
+                reservation.getCheckedOutBy() == null ? null : reservation.getCheckedOutBy().getUserId(),
+                reservation.getCheckedOutAt(), reservation.getVersion(), reservation.getCreatedAt(),
+                reservation.getUpdatedAt(), reservation.getContact(), reservation.getDepositDueAt());
     }
 
     private static CheckInClaimHistoryResponse toClaimHistoryResponse(ReservationCheckInClaimHistory history) {

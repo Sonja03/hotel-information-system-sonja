@@ -45,6 +45,7 @@ public class DemoReceiptService {
     private final BusinessBooksService businessBooksService;
     private final DemoReceiptPdfService pdfService;
     private final AuditLogService auditLogService;
+    private final ReservationPricingService reservationPricingService;
 
     @Transactional
     public GenerationResult generate(Integer reservationId, String actorEmail) {
@@ -59,7 +60,7 @@ public class DemoReceiptService {
             throw new DomainConflictException("A demo receipt requires a checked-out reservation.");
         }
 
-        BigDecimal totalDue = PaymentService.totalDue(reservation);
+        BigDecimal totalDue = reservationPricingService.totalDue(reservation);
         BigDecimal netPaid = money(paymentRepository.netPaid(reservationId));
         if (PaymentService.deriveStatus(netPaid, totalDue) != PaymentStatus.PAID) {
             throw new DomainConflictException("A demo receipt requires a fully paid reservation.");

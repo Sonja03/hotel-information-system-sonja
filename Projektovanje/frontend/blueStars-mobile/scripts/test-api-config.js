@@ -21,6 +21,11 @@ test('API profiles and release guard', () => {
     const development = configure({ config });
     assert.equal(development.extra.apiBaseUrl, 'http://127.0.0.1:8080/api/v1');
     assert.equal(development.plugins.at(-1)[1].android.usesCleartextTraffic, true);
+    process.env.BLUESTARS_API_URL = 'http://127.0.0.1:8083/api/v1';
+    assert.equal(configure({ config }).extra.apiBaseUrl, 'http://127.0.0.1:8083/api/v1');
+    process.env.BLUESTARS_API_URL = 'http://127.0.0.1:65536/api/v1';
+    assert.throws(() => configure({ config }));
+    delete process.env.BLUESTARS_API_URL;
     process.env.EAS_BUILD_PROFILE = 'production';
     assert.throws(() => configure({ config }));
   } finally {

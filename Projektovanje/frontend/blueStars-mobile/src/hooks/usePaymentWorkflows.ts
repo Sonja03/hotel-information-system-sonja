@@ -6,6 +6,7 @@ import { reservationWorkflowQueryKeys } from "@/src/api/services/reservationWork
 import {
   CorrectPaymentRequest,
   RecordPaymentRequest,
+  RefundPaymentRequest,
   ReversePaymentRequest,
 } from "@/src/types/types";
 import { isAxiosError } from "axios";
@@ -106,6 +107,19 @@ export const useReversePayment = () => {
       requirePositiveId(paymentId),
       request
     ),
+    onSuccess: (_response, variables) => refreshPaymentDependencies(queryClient, variables.reservationId, true),
+    onError: (error, variables) => refreshAfterPaymentFailure(queryClient, variables.reservationId, error),
+  });
+};
+
+export const useRefundPayment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ reservationId, paymentId, request }: {
+      reservationId: number;
+      paymentId: number;
+      request: RefundPaymentRequest;
+    }) => paymentWorkflowService.refundPayment(requirePositiveId(reservationId), requirePositiveId(paymentId), request),
     onSuccess: (_response, variables) => refreshPaymentDependencies(queryClient, variables.reservationId, true),
     onError: (error, variables) => refreshAfterPaymentFailure(queryClient, variables.reservationId, error),
   });

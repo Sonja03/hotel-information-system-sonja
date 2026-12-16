@@ -62,6 +62,36 @@ public class TaskService {
  @Transactional public TaskResponse block(String email,Long id,String reason){AppUser w=workerForUpdate(email);OperationalTask t=ownedForUpdate(w,id);requireStatus(t,TaskStatus.IN_PROGRESS);transition(t,TaskStatus.BLOCKED,w,reason);auditLogService.record(AuditEvent.TASK_BLOCKED,w,t.getReservation(),t.getApartment(),t,reason);return map(t);}
  @Transactional public TaskResponse resume(String email,Long id){AppUser w=workerForUpdate(email);OperationalTask t=ownedForUpdate(w,id);requireStatus(t,TaskStatus.BLOCKED);workforce.assertAvailableForTask(w);transition(t,TaskStatus.IN_PROGRESS,w,"Task resumed.");auditLogService.record(AuditEvent.TASK_RESUMED,w,t.getReservation(),t.getApartment(),t,"Task resumed.");return map(t);}
  @Transactional public TaskResponse complete(String email,Long id){AppUser w=workerForUpdate(email);OperationalTask t=ownedForUpdate(w,id);requireStatus(t,TaskStatus.IN_PROGRESS);if(isCleaning(t)){Apartment a=apartments.findByIdForUpdate(t.getApartment().getApartmentId()).orElseThrow();if(a.getOperationalStatus()!=ApartmentOperationalStatus.CLEANING)throw new DomainConflictException("Apartment is not being cleaned.");setApartmentStatus(a,ApartmentOperationalStatus.READY,w,"Cleaning task completed.");}transition(t,TaskStatus.COMPLETED,w,"Task completed.");auditLogService.record(AuditEvent.TASK_COMPLETED,w,t.getReservation(),t.getApartment(),t,"Task completed.");return map(t);}
+ @Transactional
+ public TaskResponse finishChecklistItem(String email, Long id) {
+  AppUser worker = workerForUpdate(email);
+  OperationalTask task = tasks.findByIdForUpdate(id)
+      .orElseThrow(() -> new EntityNotFoundException("Task not found."));
+  assertVisible(worker, task);
+  if (task.getStatus() == TaskStatus.COMPLETED) {
+   return map(task);
+  }
+  if (task.getStatus() == TaskStatus.CANCELLED) {
+   throw new DomainConflictException("A cancelled task cannot be completed.");
+  }
+  if (isCleaning(task)) {
+   Apartment apartment = apartments.findByIdForUpdate(task.getApartment().getApartmentId()).orElseThrow();
+   if (apartment.getOperationalStatus() == ApartmentOperationalStatus.DIRTY) {
+    setApartmentStatus(apartment, ApartmentOperationalStatus.CLEANING, worker, "Cleaning reported.");
+   } else if (apartment.getOperationalStatus() != ApartmentOperationalStatus.CLEANING) {
+    throw new DomainConflictException("Only a room awaiting cleaning can be marked ready by this task.");
+   }
+   setApartmentStatus(apartment, ApartmentOperationalStatus.READY, worker, "Cleaning confirmed.");
+  }
+  if (task.getStatus() == TaskStatus.NEW) {
+   task.setAssignedWorker(worker);
+  }
+  transition(task, TaskStatus.COMPLETED, worker, "Work confirmed on checklist.");
+  auditLogService.record(AuditEvent.TASK_COMPLETED, worker, task.getReservation(), task.getApartment(), task,
+      "Work confirmed on checklist.");
+  return map(task);
+ }
+
  @Transactional public TaskResponse cancel(String email,Long id,String reason){AppUser a=user(email);OperationalTask t=tasks.findByIdForUpdate(id).orElseThrow(()->new EntityNotFoundException("Task not found."));if(t.getStatus()==TaskStatus.COMPLETED||t.getStatus()==TaskStatus.CANCELLED)throw new DomainConflictException("Terminal task cannot be cancelled.");if(isCleaning(t)&&t.getStatus()==TaskStatus.IN_PROGRESS){Apartment ap=apartments.findByIdForUpdate(t.getApartment().getApartmentId()).orElseThrow();setApartmentStatus(ap,ApartmentOperationalStatus.DIRTY,a,"Cleaning task cancelled.");}transition(t,TaskStatus.CANCELLED,a,reason);auditLogService.record(AuditEvent.TASK_CANCELLED,a,t.getReservation(),t.getApartment(),t,reason);return map(t);}
 
  @Transactional public TaskAttachmentResponse attach(String email,Long id,MultipartFile file){if(file.isEmpty()||file.getSize()>10485760)throw new IllegalArgumentException("Attachment must contain 1 byte to 10 MB.");AppUser a=user(email);OperationalTask t=require(id);assertVisible(a,t);if(a.getRole()==UserRole.OPERATIONAL_WORKER&&(t.getAssignedWorker()==null||!t.getAssignedWorker().getUserId().equals(a.getUserId())))throw new org.springframework.security.access.AccessDeniedException("Only the assigned worker can attach a file.");try{FileUploadResponse uploaded=storage.uploadFile(Constants.Aws.TASK_ATTACHMENTS_FOLDER_PREFIX,file);TaskAttachment x=new TaskAttachment();x.setTask(t);x.setStorageKey(uploaded.getFilePath());x.setOriginalName(Optional.ofNullable(file.getOriginalFilename()).orElse("attachment"));x.setContentType(file.getContentType());x.setSizeBytes(file.getSize());x.setUploadedBy(a);attachments.saveAndFlush(x);return attachment(x);}catch(IOException e){throw new S3UploadException();}}

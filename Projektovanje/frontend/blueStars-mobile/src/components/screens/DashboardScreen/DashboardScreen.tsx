@@ -34,7 +34,7 @@ export default function DashboardScreen() {
   const dashboardQuery = useAgentDashboard();
   const unreadNotifications = useUnreadNotificationCount();
 
-  const goToFeature = (feature: "expenses" | "tasks" | "damages" | "workforce") => {
+  const goToFeature = (feature: "tasks" | "workforce") => {
       router.push(feature === "workforce" ? "/(menu)/workforce" : `/(home)/${feature}`);
   };
 
@@ -98,8 +98,6 @@ export default function DashboardScreen() {
   const quickActions = [
     { key: "reservations", icon: "BookOpen", label: t("agentDashboard.actions.reservations"), onPress: goToReservations },
     { key: "tasks", icon: "Wrench", label: t("agentDashboard.actions.tasks"), onPress: () => goToFeature("tasks") },
-    { key: "expenses", icon: "Wallet", label: t("agentDashboard.actions.expenses"), onPress: () => goToFeature("expenses") },
-    { key: "damages", icon: "TriangleAlert", label: t("agentDashboard.actions.damages"), onPress: () => goToFeature("damages") },
     { key: "workforce", icon: "Clock", label: t("agentDashboard.actions.workforce"), onPress: () => goToFeature("workforce") },
   ] as const;
 

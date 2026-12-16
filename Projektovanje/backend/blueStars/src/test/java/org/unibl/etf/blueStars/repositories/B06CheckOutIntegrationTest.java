@@ -32,6 +32,8 @@ class B06CheckOutIntegrationTest {
     @Autowired ApartmentTypeService apartmentTypeService;
     @Autowired AppUserRepository appUserRepository;
     @Autowired OperationalTaskRepository taskRepository;
+    @Autowired SpecializationRepository specializations;
+    @Autowired TaskService taskService;
     @Autowired JdbcTemplate jdbcTemplate;
     @MockitoBean S3Service s3Service;
 
@@ -54,6 +56,16 @@ class B06CheckOutIntegrationTest {
                 .containsExactly(ReservationStatus.CHECKED_OUT, ReservationStatus.CHECKED_IN,
                         ReservationStatus.CONFIRMED);
         assertThat(reservationService.findById(seed.reservationId()).checkedOutByUserId()).isNotNull();
+
+        AppUser cleaner = user("cleaner-" + suffix(), UserRole.OPERATIONAL_WORKER);
+        cleaner.getSpecializations().add(specializations.findByCode("CLEANING").orElseThrow());
+        appUserRepository.saveAndFlush(cleaner);
+        var completed = taskService.finishChecklistItem(cleaner.getEmail(), first.cleaningTaskId());
+        assertThat(completed.status()).isEqualTo(TaskStatus.COMPLETED);
+        assertThat(taskService.finishChecklistItem(cleaner.getEmail(), first.cleaningTaskId()).status())
+                .isEqualTo(TaskStatus.COMPLETED);
+        assertThat(apartmentService.findDetails(completed.apartmentId()).operationalStatus())
+                .isEqualTo(ApartmentOperationalStatus.READY);
     }
 
     @Test

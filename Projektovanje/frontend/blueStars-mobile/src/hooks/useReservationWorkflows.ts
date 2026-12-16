@@ -82,6 +82,25 @@ export const useReservationStatusHistory = (reservationId: number | null | undef
   });
 };
 
+export const useReservationPricing = (reservationId: number | null | undefined) => {
+  const validReservationId = parsePositiveId(reservationId);
+
+  return useQuery({
+    queryKey: reservationWorkflowQueryKeys.pricing(validReservationId ?? 0),
+    queryFn: () => reservationWorkflowService.getPricing(requirePositiveId(reservationId)),
+    enabled: validReservationId !== null,
+    retry: 1,
+  });
+};
+
+export const useBookingCatalog = () =>
+  useQuery({
+    queryKey: reservationWorkflowQueryKeys.catalog,
+    queryFn: reservationWorkflowService.getBookingCatalog,
+    staleTime: 60_000,
+    retry: 1,
+  });
+
 export const useCreateReservation = () => {
   const queryClient = useQueryClient();
   return useMutation({

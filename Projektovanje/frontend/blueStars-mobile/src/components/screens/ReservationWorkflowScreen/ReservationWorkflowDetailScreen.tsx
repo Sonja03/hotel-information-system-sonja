@@ -1,7 +1,6 @@
 import { EmptyOrErrorState, PrimaryButton, ReservationStatusBadge } from "@/src/components/screens/ReservationWorkflowScreen/ReservationWorkflowUi";
-import { DateField } from "@/src/components/molecules/DateField/DateField";
-import { formatDateKey, formatMoney, getLocalDateKey, isStayPeriodValid } from "@/src/components/screens/ReservationWorkflowScreen/reservationWorkflowHelpers";
-import { useReservationDetail, useReservationStatusHistory, useUpdateReservationStatus, useUpdateReservationStay } from "@/src/hooks/useReservationWorkflows";
+import { formatDateKey, formatMoney, getLocalDateKey } from "@/src/components/screens/ReservationWorkflowScreen/reservationWorkflowHelpers";
+import { useReservationDetail, useReservationPricing, useReservationStatusHistory, useUpdateReservationStatus } from "@/src/hooks/useReservationWorkflows";
 import { useTheme } from "@/src/providers/ThemeProvider";
 import { ReservationStatusHistory } from "@/src/types/types";
 import { getUserFacingErrorMessage } from "@/src/util/apiError";
@@ -11,8 +10,10 @@ import { isAxiosError } from "axios";
 import { useLocalSearchParams, router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ReservationPriceBreakdown } from "./ReservationPriceBreakdown";
+import { ReservationStayEditor } from "./ReservationStayEditor";
 
 type StatusAction = "CANCELLED" | "NO_SHOW";
 
@@ -22,16 +23,16 @@ export default function ReservationWorkflowDetailScreen() {
   const { Colors } = useTheme();
   const { t, i18n } = useTranslation();
   const detail = useReservationDetail(reservationId);
+  const pricing = useReservationPricing(reservationId);
   const history = useReservationStatusHistory(reservationId);
-  const updateStay = useUpdateReservationStay();
   const updateStatus = useUpdateReservationStatus();
-  const [newCheckOutDate, setNewCheckOutDate] = useState("");
+  const [editingStay, setEditingStay] = useState(false);
   const [statusAction, setStatusAction] = useState<StatusAction>();
   const [reason, setReason] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
   const refresh = () => {
-    void Promise.all([detail.refetch(), history.refetch()]);
+    void Promise.all([detail.refetch(), pricing.refetch(), history.refetch()]);
   };
 
   if (reservationId === null) {
@@ -47,42 +48,10 @@ export default function ReservationWorkflowDetailScreen() {
   }
 
   const reservation = detail.data;
-  const canUpdate = reservation.status === "CONFIRMED";
-  const canMarkNoShow = canUpdate && reservation.checkInDate <= getLocalDateKey();
-  const earliestCheckout = new Date(`${reservation.checkInDate}T12:00:00`);
-  earliestCheckout.setDate(earliestCheckout.getDate() + 1);
-
-  const saveStay = () => {
-    const candidate = newCheckOutDate.trim();
-    if (!isStayPeriodValid(reservation.checkInDate, candidate)) {
-      setErrorMessage(t("reservationWorkflow.validation.stayUpdate"));
-      return;
-    }
-    Alert.alert(
-      t("reservationWorkflow.detail.confirmStayTitle"),
-      t("reservationWorkflow.detail.confirmStayMessage", { date: formatDateKey(candidate, i18n.language) }),
-      [
-        { text: t("reservationWorkflow.common.back"), style: "cancel" },
-        {
-          text: t("reservationWorkflow.detail.saveStay"),
-          onPress: () => {
-            setErrorMessage("");
-            updateStay.mutate(
-              { reservationId, request: { checkOutDate: candidate } },
-              {
-                onSuccess: () => setNewCheckOutDate(""),
-                onError: (error) => {
-                  setErrorMessage(
-                    getUserFacingErrorMessage(error, t("reservationWorkflow.errors.stay"))
-                  );
-                },
-              }
-            );
-          },
-        },
-      ]
-    );
-  };
+  const breakdown = pricing.data;
+  const canCancel = reservation.status === "CONFIRMED" || reservation.status === "PENDING_DEPOSIT";
+  const canManageStay = canCancel || reservation.status === "CHECKED_IN";
+  const canMarkNoShow = reservation.status === "CONFIRMED" && reservation.checkInDate <= getLocalDateKey();
 
   const submitStatus = () => {
     const trimmedReason = reason.trim();
@@ -118,7 +87,7 @@ export default function ReservationWorkflowDetailScreen() {
         <View style={styles.titleRow}>
           <View style={styles.titleCopy}>
             <Text style={[styles.title, { color: Colors.textPrimary }]}>{reservation.apartmentName}</Text>
-            <Text style={[styles.identifier, { color: Colors.textSecondary }]}>{t("reservationWorkflow.detail.reference", { id: reservation.reservationId })}</Text>
+            <Text style={[styles.identifier, { color: Colors.textSecondary }]}>{t("reservationWorkflow.detail.reference", { id: reservation.reservationId })} · {reservation.confirmationCode}</Text>
           </View>
           <ReservationStatusBadge status={reservation.status} />
         </View>
@@ -127,12 +96,25 @@ export default function ReservationWorkflowDetailScreen() {
           <InfoRow label={t("reservationWorkflow.detail.checkIn")} value={formatDateKey(reservation.checkInDate, i18n.language)} />
           <InfoRow label={t("reservationWorkflow.detail.checkOut")} value={formatDateKey(reservation.checkOutDate, i18n.language)} />
           <InfoRow label={t("reservationWorkflow.detail.nights")} value={String(reservation.nights)} />
-          <InfoRow label={t("reservationWorkflow.detail.guests")} value={String(reservation.guestCount)} />
+          <InfoRow label={t("reservationWorkflow.detail.guests")} value={t("reservationWorkflow.detail.guestBreakdown", { count: reservation.guestCount, adults: reservation.adultCount, children: reservation.childCount })} />
         </Section>
         <Section title={t("reservationWorkflow.detail.pricing")}>
           <InfoRow label={t("reservationWorkflow.detail.nightlyRate")} value={formatMoney(reservation.nightlyRate, t("reservationWorkflow.common.currency"))} />
-          <InfoRow label={t("reservationWorkflow.detail.total")} value={formatMoney(reservation.totalPrice, t("reservationWorkflow.common.currency"))} emphasized />
+          {pricing.isPending ? <ActivityIndicator color={Colors.primary} /> : breakdown && Array.isArray(breakdown.extraServices) ? <ReservationPriceBreakdown pricing={breakdown} /> : <InfoRow label={t("reservationWorkflow.detail.total")} value={formatMoney(reservation.totalPrice, t("reservationWorkflow.common.currency"))} emphasized />}
         </Section>
+        {reservation.contact && (
+          <Section title={t("reservationWorkflow.booking.contact")}>
+            <InfoRow label={t("reservationWorkflow.booking.holder")} value={reservation.contact.holderName} />
+            <InfoRow label={t("reservationWorkflow.booking.source")} value={t(`reservationWorkflow.booking.sources.${reservation.contact.source}`)} />
+            {reservation.contact.email && <InfoRow label={t("reservationWorkflow.booking.email")} value={reservation.contact.email} />}
+            {reservation.contact.phone && <InfoRow label={t("reservationWorkflow.booking.phone")} value={reservation.contact.phone} />}
+            {reservation.contact.payerName && <InfoRow label={t("reservationWorkflow.booking.payer")} value={reservation.contact.payerName} />}
+            {reservation.contact.externalReference && <InfoRow label={t("reservationWorkflow.booking.externalReference")} value={reservation.contact.externalReference} />}
+            {reservation.contact.expectedArrival && <InfoRow label={t("reservationWorkflow.booking.expectedArrival")} value={reservation.contact.expectedArrival.slice(0, 5)} />}
+            {reservation.contact.expectedDeparture && <InfoRow label={t("reservationWorkflow.booking.expectedDeparture")} value={reservation.contact.expectedDeparture.slice(0, 5)} />}
+            {reservation.contact.specialRequests && <InfoRow label={t("reservationWorkflow.booking.specialRequests")} value={reservation.contact.specialRequests} />}
+          </Section>
+        )}
         <Section title={t("reservationWorkflow.detail.note")}>
           <Text style={{ color: Colors.textSecondary, lineHeight: 20 }}>{reservation.note || t("reservationWorkflow.detail.noNote")}</Text>
         </Section>
@@ -167,12 +149,13 @@ export default function ReservationWorkflowDetailScreen() {
           <Text style={[styles.actionHint, { color: Colors.textSecondary }]}>{t("checkOutWorkflow.detail.readOnlyHint")}</Text>
           <PrimaryButton label={t("checkOutWorkflow.navigation.viewResult")} onPress={() => router.push({ pathname: "/reservations/[id]/check-out", params: { id: String(reservationId) } })} icon="ClipboardCheck" />
         </Section> : null}
-        {canUpdate ? <Section title={t("reservationWorkflow.detail.allowedActions")}>
-          <Text style={[styles.actionHint, { color: Colors.textSecondary }]}>{t("reservationWorkflow.detail.stayHint")}</Text>
-          <DateField label={t("reservationWorkflow.detail.newCheckOut")} value={newCheckOutDate} onChange={setNewCheckOutDate} minimumDate={earliestCheckout} required />
-          <PrimaryButton label={t("reservationWorkflow.detail.saveStay")} onPress={saveStay} loading={updateStay.isPending} icon="Save" />
-          <View style={styles.statusActions}><Pressable accessibilityRole="button" onPress={() => { setErrorMessage(""); setStatusAction("CANCELLED"); }} style={[styles.dangerButton, { borderColor: Colors.deleteColor }]}><Text style={{ color: Colors.deleteColor, fontWeight: "700" }}>{t("reservationWorkflow.detail.cancel")}</Text></Pressable>{canMarkNoShow ? <Pressable accessibilityRole="button" onPress={() => { setErrorMessage(""); setStatusAction("NO_SHOW"); }} style={[styles.dangerButton, { borderColor: Colors.deleteColor }]}><Text style={{ color: Colors.deleteColor, fontWeight: "700" }}>{t("reservationWorkflow.detail.noShow")}</Text></Pressable> : null}</View>
-          {!canMarkNoShow ? <Text style={[styles.actionHint, { color: Colors.textSecondary }]}>{t("reservationWorkflow.detail.noShowUnavailable")}</Text> : null}
+        {canManageStay ? <Section title={t("reservationWorkflow.detail.allowedActions")}>
+          <PrimaryButton label={editingStay ? t("reservationWorkflow.common.back") : t("reservationWorkflow.booking.changeRoom")}
+            onPress={() => setEditingStay(!editingStay)} icon="ChevronRight" />
+          {editingStay && <ReservationStayEditor key={reservation.version} reservation={reservation}
+            pricing={breakdown} onSaved={() => setEditingStay(false)} />}
+          <View style={styles.statusActions}>{canCancel ? <Pressable accessibilityRole="button" onPress={() => { setErrorMessage(""); setStatusAction("CANCELLED"); }} style={[styles.dangerButton, { borderColor: Colors.deleteColor }]}><Text style={{ color: Colors.deleteColor, fontWeight: "700" }}>{t("reservationWorkflow.detail.cancel")}</Text></Pressable> : null}{canMarkNoShow ? <Pressable accessibilityRole="button" onPress={() => { setErrorMessage(""); setStatusAction("NO_SHOW"); }} style={[styles.dangerButton, { borderColor: Colors.deleteColor }]}><Text style={{ color: Colors.deleteColor, fontWeight: "700" }}>{t("reservationWorkflow.detail.noShow")}</Text></Pressable> : null}</View>
+          {reservation.status === "CONFIRMED" && !canMarkNoShow ? <Text style={[styles.actionHint, { color: Colors.textSecondary }]}>{t("reservationWorkflow.detail.noShowUnavailable")}</Text> : null}
         </Section> : null}
       </ScrollView>
       <StatusReasonModal status={statusAction} reason={reason} isSubmitting={updateStatus.isPending} onReasonChange={setReason} onCancel={() => { setStatusAction(undefined); setReason(""); }} onSubmit={submitStatus} />

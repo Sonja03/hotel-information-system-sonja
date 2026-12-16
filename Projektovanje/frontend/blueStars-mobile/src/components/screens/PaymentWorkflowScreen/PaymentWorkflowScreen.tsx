@@ -1,5 +1,5 @@
-import { Payment, PaymentStatus } from "@/src/types/types";
-import { useCorrectPayment, usePaymentLedger, usePaymentSummary, useRecordPayment, useReversePayment } from "@/src/hooks/usePaymentWorkflows";
+import { Payment, PaymentMethod, PaymentStatus } from "@/src/types/types";
+import { useCorrectPayment, usePaymentLedger, usePaymentSummary, useRecordPayment, useRefundPayment, useReversePayment } from "@/src/hooks/usePaymentWorkflows";
 import { useProfile } from "@/src/hooks/useProfile";
 import { useReservationDetail } from "@/src/hooks/useReservationWorkflows";
 import { useTheme } from "@/src/providers/ThemeProvider";
@@ -21,7 +21,16 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type PaymentForm = "record" | "correction" | "reversal";
+type PaymentForm = "record" | "correction" | "reversal" | "refund";
+const paymentMethods: PaymentMethod[] = ["CASH", "CARD", "BANK_TRANSFER", "OTHER"];
+
+function confirmPayment(title: string, message: string, buttons: Parameters<typeof Alert.alert>[2]) {
+  if (Platform.OS === "web") {
+    if (window.confirm(`${title}\n\n${message}`)) buttons?.find((button) => button.onPress)?.onPress?.();
+    return;
+  }
+  Alert.alert(title, message, buttons);
+}
 
 export default function PaymentWorkflowScreen() {
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();
@@ -35,11 +44,13 @@ export default function PaymentWorkflowScreen() {
   const recordPayment = useRecordPayment();
   const correctPayment = useCorrectPayment();
   const reversePayment = useReversePayment();
+  const refundPayment = useRefundPayment();
   const [activeForm, setActiveForm] = useState<PaymentForm>();
   const [selectedPayment, setSelectedPayment] = useState<Payment>();
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [reason, setReason] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -54,6 +65,7 @@ export default function PaymentWorkflowScreen() {
     setAmount("");
     setReference("");
     setNote("");
+    setMethod("CASH");
     setReason("");
   };
 
@@ -71,11 +83,12 @@ export default function PaymentWorkflowScreen() {
   );
 
   const isAgent = profile?.role === "AGENT";
-  const reservationLocked = reservation.data?.status === "CANCELLED" || reservation.data?.status === "NO_SHOW";
+  const status = reservation.data?.status;
+  const reservationLocked = status === "CANCELLED" || status === "NO_SHOW" || status === "EXPIRED";
   const canRecord = Boolean(
     isAgent && summary.data && !reservationLocked && summary.data.status !== "PAID" && !isZeroPaymentAmount(summary.data.outstandingBalance)
   );
-  const isSubmitting = recordPayment.isPending || correctPayment.isPending || reversePayment.isPending;
+  const isSubmitting = recordPayment.isPending || correctPayment.isPending || reversePayment.isPending || refundPayment.isPending;
 
   const mutationError = (error: unknown, fallback: string) => {
     setErrorMessage(getUserFacingErrorMessage(error, fallback));
@@ -101,7 +114,7 @@ export default function PaymentWorkflowScreen() {
       return;
     }
 
-    Alert.alert(
+    confirmPayment(
       t("paymentWorkflow.confirm.recordTitle"),
       t("paymentWorkflow.confirm.recordMessage", { amount: formatPaymentAmount(normalizedAmount, t("reservationWorkflow.common.currency"), i18n.language) }),
       [
@@ -111,7 +124,7 @@ export default function PaymentWorkflowScreen() {
           onPress: () => recordPayment.mutate(
             {
               reservationId,
-              request: { amount: normalizedAmount, reference: trimmedReference || null, note: trimmedNote || null },
+              request: { amount: normalizedAmount, reference: trimmedReference || null, note: trimmedNote || null, method },
             },
             {
               onSuccess: () => {
@@ -139,7 +152,7 @@ export default function PaymentWorkflowScreen() {
       return;
     }
 
-    Alert.alert(
+    confirmPayment(
       t("paymentWorkflow.confirm.correctionTitle"),
       t("paymentWorkflow.confirm.correctionMessage", { id: selectedPayment.paymentId, amount: formatPaymentAmount(normalizedAmount, t("reservationWorkflow.common.currency"), i18n.language) }),
       [
@@ -169,7 +182,7 @@ export default function PaymentWorkflowScreen() {
       return;
     }
 
-    Alert.alert(
+    confirmPayment(
       t("paymentWorkflow.confirm.reversalTitle"),
       t("paymentWorkflow.confirm.reversalMessage", { id: selectedPayment.paymentId }),
       [
@@ -191,6 +204,31 @@ export default function PaymentWorkflowScreen() {
         },
       ]
     );
+  };
+
+  const submitRefund = () => {
+    const normalized = normalizePaymentAmount(amount);
+    const explanation = reason.trim();
+    if (!selectedPayment || !normalized || !isPositivePaymentAmount(normalized)) {
+      setErrorMessage(t("paymentWorkflow.validation.recordAmount"));
+      return;
+    }
+    if (!explanation || explanation.length > 300) {
+      setErrorMessage(t("paymentWorkflow.validation.reason"));
+      return;
+    }
+    refundPayment.mutate({
+      reservationId,
+      paymentId: selectedPayment.paymentId,
+      request: { amount: normalized, reference: reference.trim() || null, reason: explanation },
+    }, {
+      onSuccess: () => {
+        resetForm();
+        setErrorMessage("");
+        setSuccessMessage(t("paymentWorkflow.refunds.success"));
+      },
+      onError: (error) => mutationError(error, t("paymentWorkflow.refunds.error")),
+    });
   };
 
   if (reservationId === null) {
@@ -215,6 +253,7 @@ export default function PaymentWorkflowScreen() {
           totalDue={summary.data?.totalDue}
           netPaid={summary.data?.netPaid}
           outstandingBalance={summary.data?.outstandingBalance}
+          refundDue={summary.data?.refundDue}
           loading={summary.isPending}
           error={summary.isError}
           onRetry={() => void summary.refetch()}
@@ -239,6 +278,7 @@ export default function PaymentWorkflowScreen() {
               canManage={Boolean(isAgent && payment.type === "PAYMENT" && !reversedPaymentIds.has(payment.paymentId))}
               onCorrect={() => showForm("correction", payment)}
               onReverse={() => showForm("reversal", payment)}
+              onRefund={() => showForm("refund", payment)}
             />
           ))}
         </Section>
@@ -250,13 +290,16 @@ export default function PaymentWorkflowScreen() {
         reference={reference}
         note={note}
         reason={reason}
+        method={method}
+        errorMessage={errorMessage}
         isSubmitting={isSubmitting}
         onAmountChange={setAmount}
         onReferenceChange={setReference}
         onNoteChange={setNote}
         onReasonChange={setReason}
+        onMethodChange={setMethod}
         onCancel={resetForm}
-        onSubmit={activeForm === "record" ? submitRecord : activeForm === "correction" ? submitCorrection : submitReversal}
+        onSubmit={{ record: submitRecord, correction: submitCorrection, reversal: submitReversal, refund: submitRefund }[activeForm ?? "record"]}
       />
     </SafeAreaView>
   );
@@ -267,6 +310,7 @@ function PaymentSummaryCard({
   totalDue,
   netPaid,
   outstandingBalance,
+  refundDue,
   loading,
   error,
   onRetry,
@@ -275,6 +319,7 @@ function PaymentSummaryCard({
   totalDue?: string;
   netPaid?: string;
   outstandingBalance?: string;
+  refundDue?: string;
   loading: boolean;
   error: boolean;
   onRetry: () => void;
@@ -287,7 +332,9 @@ function PaymentSummaryCard({
       {loading ? <ActivityIndicator color={Colors.primary} /> : null}
       {error ? <InlineError message={t("paymentWorkflow.errors.summaryUnavailable")} onRetry={onRetry} /> : null}
       {status && totalDue && netPaid && outstandingBalance ? <>
-        <View style={styles.summaryStatus}><Text style={[styles.statusBadge, { color: paymentStatusColor(status, Colors) }]}>{t(`paymentWorkflow.status.${status}`)}</Text></View>
+        {refundDue && isPositivePaymentAmount(refundDue)
+          ? <SummaryRow label={t("paymentWorkflow.refunds.due")} value={formatPaymentAmount(refundDue, currency, i18n.language)} strong />
+          : <View style={styles.summaryStatus}><Text style={[styles.statusBadge, { color: paymentStatusColor(status, Colors) }]}>{t(`paymentWorkflow.status.${status}`)}</Text></View>}
         <SummaryRow label={t("paymentWorkflow.summary.totalDue")} value={formatPaymentAmount(totalDue, currency, i18n.language)} />
         <SummaryRow label={t("paymentWorkflow.summary.netPaid")} value={formatPaymentAmount(netPaid, currency, i18n.language)} />
         <SummaryRow label={t("paymentWorkflow.summary.outstanding")} value={formatPaymentAmount(outstandingBalance, currency, i18n.language)} strong />
@@ -296,7 +343,14 @@ function PaymentSummaryCard({
   );
 }
 
-function LedgerEntry({ payment, reversed, canManage, onCorrect, onReverse }: { payment: Payment; reversed: boolean; canManage: boolean; onCorrect: () => void; onReverse: () => void }) {
+function LedgerEntry({ payment, reversed, canManage, onCorrect, onReverse, onRefund }: {
+  payment: Payment;
+  reversed: boolean;
+  canManage: boolean;
+  onCorrect: () => void;
+  onReverse: () => void;
+  onRefund: () => void;
+}) {
   const { Colors } = useTheme();
   const { t, i18n } = useTranslation();
   const accentColor = payment.type === "REVERSAL" || payment.amount.trim().startsWith("-")
@@ -313,11 +367,16 @@ function LedgerEntry({ payment, reversed, canManage, onCorrect, onReverse }: { p
       </View>
       <Text style={{ color: Colors.textSecondary }}>{new Date(payment.recordedAt).toLocaleString(i18n.language)}</Text>
       <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.ledger.agent", { id: payment.recordedByUserId })}</Text>
+      {payment.method ? <Text style={{ color: Colors.textSecondary }}>{t(`paymentWorkflow.methods.${payment.method}`)}</Text> : null}
       {payment.referencedPaymentId !== null ? <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.ledger.original", { id: payment.referencedPaymentId })}</Text> : null}
       {payment.reference ? <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.ledger.reference", { reference: payment.reference })}</Text> : null}
       {payment.reason ? <Text style={{ color: Colors.textPrimary }}>{payment.reason}</Text> : null}
       {reversed ? <Text style={{ color: Colors.error, fontWeight: "700" }}>{t("paymentWorkflow.ledger.reversed")}</Text> : null}
-      {canManage ? <View style={styles.entryActions}><ActionButton label={t("paymentWorkflow.actions.correct")} onPress={onCorrect} variant="secondary" /><ActionButton label={t("paymentWorkflow.actions.reverse")} onPress={onReverse} variant="danger" /></View> : null}
+      {canManage ? <View style={styles.entryActions}>
+        <ActionButton label={t("paymentWorkflow.refunds.action")} onPress={onRefund} variant="secondary" />
+        <ActionButton label={t("paymentWorkflow.actions.correct")} onPress={onCorrect} variant="secondary" />
+        <ActionButton label={t("paymentWorkflow.actions.reverse")} onPress={onReverse} variant="danger" />
+      </View> : null}
     </View>
   );
 }
@@ -329,11 +388,14 @@ function PaymentFormModal({
   reference,
   note,
   reason,
+  method,
+  errorMessage,
   isSubmitting,
   onAmountChange,
   onReferenceChange,
   onNoteChange,
   onReasonChange,
+  onMethodChange,
   onCancel,
   onSubmit,
 }: {
@@ -343,11 +405,14 @@ function PaymentFormModal({
   reference: string;
   note: string;
   reason: string;
+  method: PaymentMethod;
+  errorMessage: string;
   isSubmitting: boolean;
   onAmountChange: (value: string) => void;
   onReferenceChange: (value: string) => void;
   onNoteChange: (value: string) => void;
   onReasonChange: (value: string) => void;
+  onMethodChange: (value: PaymentMethod) => void;
   onCancel: () => void;
   onSubmit: () => void;
 }) {
@@ -355,19 +420,31 @@ function PaymentFormModal({
   const { t } = useTranslation();
   const isRecord = form === "record";
   const isCorrection = form === "correction";
-  const title = isRecord ? t("paymentWorkflow.forms.recordTitle") : isCorrection ? t("paymentWorkflow.forms.correctionTitle", { id: payment?.paymentId }) : t("paymentWorkflow.forms.reversalTitle", { id: payment?.paymentId });
-  const submitLabel = isRecord ? t("paymentWorkflow.actions.record") : isCorrection ? t("paymentWorkflow.actions.correct") : t("paymentWorkflow.actions.reverse");
+  const isRefund = form === "refund";
+  const title = isRefund ? t("paymentWorkflow.refunds.title", { id: payment?.paymentId }) : isRecord ? t("paymentWorkflow.forms.recordTitle") : isCorrection ? t("paymentWorkflow.forms.correctionTitle", { id: payment?.paymentId }) : t("paymentWorkflow.forms.reversalTitle", { id: payment?.paymentId });
+  const submitLabel = isRefund ? t("paymentWorkflow.refunds.action") : isRecord ? t("paymentWorkflow.actions.record") : isCorrection ? t("paymentWorkflow.actions.correct") : t("paymentWorkflow.actions.reverse");
   return (
     <Modal visible={Boolean(form)} transparent animationType="fade" onRequestClose={onCancel}>
       <KeyboardAvoidingView behavior={Platform.select({ ios: "padding", default: undefined })} style={styles.modalOverlay}>
         <ScrollView contentContainerStyle={styles.modalScroll} keyboardShouldPersistTaps="handled">
           <View style={[styles.modalCard, { backgroundColor: Colors.background }]}>
             <Text style={[styles.modalTitle, { color: Colors.textPrimary }]}>{title}</Text>
-            {isRecord ? <>
-              <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.forms.recordHint")}</Text>
+            {errorMessage ? <MessageBox color={Colors.error} message={errorMessage} /> : null}
+            {isRecord || isRefund ? <>
+              {isRefund ? <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.refunds.hint")}</Text> : null}
+              {isRecord ? <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.forms.recordHint")}</Text> : null}
               <Field label={t("paymentWorkflow.forms.amount")} value={amount} onChangeText={onAmountChange} keyboardType="numbers-and-punctuation" required />
               <Field label={t("paymentWorkflow.forms.reference")} value={reference} onChangeText={onReferenceChange} maxLength={100} />
-              <Field label={t("paymentWorkflow.forms.note")} value={note} onChangeText={onNoteChange} maxLength={300} multiline />
+              {isRefund
+                ? <Field label={t("paymentWorkflow.forms.reason")} value={reason} onChangeText={onReasonChange} maxLength={300} multiline required />
+                : <>
+                  <Text style={[styles.fieldLabel, { color: Colors.textPrimary }]}>{t("paymentWorkflow.methods.label")}</Text>
+                  <View style={styles.entryActions}>
+                    {paymentMethods.map((item) => <ActionButton key={item} label={t(`paymentWorkflow.methods.${item}`)}
+                      onPress={() => onMethodChange(item)} variant={method === item ? "primary" : "secondary"} />)}
+                  </View>
+                  <Field label={t("paymentWorkflow.forms.note")} value={note} onChangeText={onNoteChange} maxLength={300} multiline />
+                </>}
             </> : null}
             {isCorrection ? <>
               <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.forms.correctionHint")}</Text>

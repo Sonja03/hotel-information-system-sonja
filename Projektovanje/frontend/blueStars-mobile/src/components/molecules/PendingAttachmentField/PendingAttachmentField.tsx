@@ -1,6 +1,6 @@
 import * as DocumentPicker from "expo-document-picker";
 import { WorkflowButton } from "@/src/components/screens/TaskWorkflowScreen/TaskWorkflowUi";
-import { formatFileSize } from "@/src/components/screens/ExpenseWorkflowScreen/expenseWorkflowHelpers";
+import { formatFileSize } from "@/src/media/formatFileSize";
 import { useTheme } from "@/src/providers/ThemeProvider";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

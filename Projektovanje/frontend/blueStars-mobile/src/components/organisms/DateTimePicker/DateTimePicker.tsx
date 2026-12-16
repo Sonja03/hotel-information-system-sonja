@@ -3,7 +3,7 @@ import DatePicker from "react-native-date-picker";
 import { useTheme } from "@/src/providers/ThemeProvider";
 import { useTranslation } from "react-i18next";
 
-interface DateTimePickerProps {
+export interface DateTimePickerProps {
 	visible: boolean;
 	initialValue: Date | null;
 	timePicker?: boolean;

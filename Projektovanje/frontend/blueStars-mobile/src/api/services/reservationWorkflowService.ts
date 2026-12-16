@@ -1,9 +1,11 @@
 import axiosInstance from "@/src/api/axiosInstance";
 import {
   AvailableApartment,
+  BookingCatalog,
   PageResponse,
   ReservationCreateRequest,
   ReservationDetails,
+  ReservationPricing,
   ReservationStatus,
   ReservationStatusHistory,
   ReservationStatusUpdateRequest,
@@ -12,6 +14,7 @@ import {
 import { API_URLS } from "@/src/util/apiConstants";
 
 export type ReservationListFilters = {
+  query?: string;
   apartmentId?: number;
   status?: ReservationStatus;
   from?: string;
@@ -40,6 +43,8 @@ export const reservationWorkflowQueryKeys = {
   reservation: (reservationId: number) => ["reservation-workflows", "detail", reservationId] as const,
   statusHistory: (reservationId: number) =>
     ["reservation-workflows", "status-history", reservationId] as const,
+  pricing: (reservationId: number) => ["reservation-workflows", "pricing", reservationId] as const,
+  catalog: ["reservation-workflows", "catalog"] as const,
 };
 
 export const reservationWorkflowService = {
@@ -72,8 +77,23 @@ export const reservationWorkflowService = {
     return response.data;
   },
 
+  getPricing: async (reservationId: number): Promise<ReservationPricing> => {
+    const response = await axiosInstance.get<ReservationPricing>(API_URLS.reservationWorkflows.pricing(reservationId));
+    return response.data;
+  },
+
+  getBookingCatalog: async (): Promise<BookingCatalog> => {
+    const response = await axiosInstance.get<BookingCatalog>(API_URLS.bookingCatalog);
+    return response.data;
+  },
+
   createReservation: async (request: ReservationCreateRequest): Promise<ReservationDetails> => {
     const response = await axiosInstance.post<ReservationDetails>(API_URLS.reservationWorkflows.list, request);
+    return response.data;
+  },
+
+  quote: async (request: ReservationCreateRequest): Promise<ReservationPricing> => {
+    const response = await axiosInstance.post<ReservationPricing>(API_URLS.reservationWorkflows.quote, request);
     return response.data;
   },
 

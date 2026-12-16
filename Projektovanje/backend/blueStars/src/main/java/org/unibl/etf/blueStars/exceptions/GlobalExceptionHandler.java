@@ -103,7 +103,7 @@ public class GlobalExceptionHandler {
             DomainConflictException ex,
             HttpServletRequest request
     ) {
-        return response(HttpStatus.CONFLICT, ApiErrorCode.RESOURCE_CONFLICT, ex.getMessage(), request);
+        return response(HttpStatus.CONFLICT, ex.getCode(), ex.getMessage(), request);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

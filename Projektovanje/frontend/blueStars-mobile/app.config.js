@@ -12,7 +12,11 @@ module.exports = ({ config }) => {
   }
   const apiBaseUrl = process.env.BLUESTARS_API_URL ??
     (profile === 'development' ? DEVELOPMENT_URL : PRODUCTION_URL);
-  if (apiBaseUrl !== (profile === 'development' ? DEVELOPMENT_URL : PRODUCTION_URL)) {
+  const loopbackPort = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/api\/v1$/.exec(apiBaseUrl)?.[1];
+  const validApi = profile === 'development'
+    ? Boolean(loopbackPort) && Number(loopbackPort) <= 65535
+    : apiBaseUrl === PRODUCTION_URL;
+  if (!validApi) {
     throw new Error(`Invalid API URL for ${profile} profile`);
   }
   return {

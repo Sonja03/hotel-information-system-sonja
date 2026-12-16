@@ -1,3 +1,3 @@
-import TaskDetailScreen from "@/src/components/screens/TaskWorkflowScreen/TaskDetailScreen";
+import { WorkerChecklistDetail } from "@/src/components/screens/TaskWorkflowScreen/WorkerDashboardScreen";
 
-export default TaskDetailScreen;
+export default WorkerChecklistDetail;

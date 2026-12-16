@@ -102,9 +102,18 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/v1/hotel-profile/**", "/api/v1/specializations/**")
                         .denyAll()
 
+                        // Active booking offers are visible to management and reception.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/booking-catalog/**")
+                        .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name())
+                        .requestMatchers("/api/v1/booking-catalog/**")
+                        .denyAll()
+                        .requestMatchers("/api/v1/reservation-waitlist", "/api/v1/reservation-waitlist/**")
+                        .hasRole(UserRole.AGENT.name())
+
                         // Specific nested apartment routes must precede the apartment rules.
                         .requestMatchers(HttpMethod.POST, "/api/v1/reservations/*/payments",
                                 "/api/v1/reservations/*/payments/*/corrections",
+                                "/api/v1/reservations/*/payments/*/refunds",
                                 "/api/v1/reservations/*/payments/*/reversal")
                         .hasRole(UserRole.AGENT.name())
                         .requestMatchers(HttpMethod.POST, "/api/v1/reservations/*/guests",
@@ -144,7 +153,8 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .denyAll()
                         // Stable operational task API; workers claim and execute their own work.
                         .requestMatchers(HttpMethod.POST, "/api/v1/tasks/*/claim", "/api/v1/tasks/*/start",
-                                "/api/v1/tasks/*/block", "/api/v1/tasks/*/resume", "/api/v1/tasks/*/complete")
+                                "/api/v1/tasks/*/block", "/api/v1/tasks/*/resume", "/api/v1/tasks/*/complete",
+                                "/api/v1/tasks/*/checklist-completion")
                         .hasRole(UserRole.OPERATIONAL_WORKER.name())
                         .requestMatchers(HttpMethod.POST, "/api/v1/tasks/*/cancel")
                         .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name())

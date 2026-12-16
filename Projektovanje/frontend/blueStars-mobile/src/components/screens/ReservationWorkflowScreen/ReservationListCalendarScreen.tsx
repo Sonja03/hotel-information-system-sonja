@@ -16,18 +16,22 @@ import { useTheme } from "@/src/providers/ThemeProvider";
 import { ReservationDetails, ReservationStatus } from "@/src/types/types";
 import { parsePositiveId } from "@/src/util/idParams";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Calendar } from "react-native-calendars";
 
-const reservationStatuses: ReservationStatus[] = ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED", "NO_SHOW"];
+const reservationStatuses: ReservationStatus[] = [
+  "PENDING_DEPOSIT", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED", "EXPIRED", "NO_SHOW",
+];
 
 export default function ReservationListCalendarScreen() {
   const { Colors } = useTheme();
   const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<ReservationStatus>();
   const [apartmentText, setApartmentText] = useState("");
+  const [search, setSearch] = useState("");
+  const query = useDeferredValue(search.trim());
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [calendarMonth, setCalendarMonth] = useState(getLocalDateKey());
@@ -41,11 +45,12 @@ export default function ReservationListCalendarScreen() {
     () => ({
       size: 20,
       sort: "checkInDate,asc",
+      ...(query ? { query } : {}),
       ...(status ? { status } : {}),
       ...(apartmentText.trim() && apartmentId !== null ? { apartmentId } : {}),
       ...(hasPeriodInput && hasValidPeriod ? { from, to } : {}),
     }),
-    [apartmentId, apartmentText, from, hasPeriodInput, hasValidPeriod, status, to]
+    [apartmentId, apartmentText, from, hasPeriodInput, hasValidPeriod, query, status, to]
   );
   const monthRange = useMemo(() => getMonthRange(calendarMonth), [calendarMonth]);
   const calendarFilters = useMemo<Omit<ReservationListFilters, "page">>(
@@ -69,11 +74,12 @@ export default function ReservationListCalendarScreen() {
     () => (selectedCalendarDate ? getReservationsForDate(calendar.reservations, selectedCalendarDate) : []),
     [calendar.reservations, selectedCalendarDate]
   );
-  const hasFilters = Boolean(status || apartmentText || from || to);
+  const hasFilters = Boolean(status || apartmentText || from || to || search);
 
   const resetFilters = () => {
     setStatus(undefined);
     setApartmentText("");
+    setSearch("");
     setFrom("");
     setTo("");
   };
@@ -112,6 +118,8 @@ export default function ReservationListCalendarScreen() {
                 </>}
               </Pressable>
             </View>
+            <FilterChip label={t("reservationWorkflow.waitlist.title")} selected={false}
+              onPress={() => router.push("/(home)/reservations/waitlist")} />
 
             <View style={[styles.calendarCard, { backgroundColor: Colors.background, borderColor: Colors.divider }]}>
               <View style={styles.calendarHeading}>
@@ -198,6 +206,15 @@ export default function ReservationListCalendarScreen() {
                   </Pressable>
                 ) : null}
               </View>
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                maxLength={120}
+                placeholder={t("reservationWorkflow.filters.search")}
+                placeholderTextColor={Colors.tertiary}
+                accessibilityLabel={t("reservationWorkflow.filters.search")}
+                style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.screenBackground }]}
+              />
               <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.filters.status")}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 <FilterChip label={t("reservationWorkflow.filters.allStatuses")} selected={!status} onPress={() => setStatus(undefined)} />

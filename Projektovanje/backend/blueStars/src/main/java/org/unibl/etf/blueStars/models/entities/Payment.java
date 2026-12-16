@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.unibl.etf.blueStars.models.enums.PaymentMethod;
 import org.unibl.etf.blueStars.models.enums.PaymentType;
 
 import java.math.BigDecimal;
@@ -26,6 +27,10 @@ public class Payment {
     @Enumerated(EnumType.STRING)
     @Column(name = "\"Type\"", nullable = false, length = 24)
     private PaymentType type;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "\"Method\"", length = 24)
+    private PaymentMethod method;
 
     @Column(name = "\"Amount\"", nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;

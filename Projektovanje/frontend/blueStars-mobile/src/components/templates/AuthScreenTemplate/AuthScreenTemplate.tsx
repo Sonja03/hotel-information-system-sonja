@@ -17,7 +17,7 @@ export default function AuthScreenTemplate({ authForm, header }: AuthScreenTempl
   const { Colors } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const segments = useSegments();
+  const segments: readonly string[] = useSegments();
   const initialHeight = useRef(Dimensions.get("window").height).current;
   const imageHeight = Math.min(Math.max(initialHeight * 0.3, 190 + insets.top), 310);
   const showBack = segments.includes("forgotPassword");

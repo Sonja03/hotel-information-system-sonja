@@ -14,6 +14,10 @@ public class TaskController {
  @PostMapping("/{id}/block") public TaskResponse block(Authentication a,@PathVariable Long id,@Valid @RequestBody TaskReasonRequest r){return service.block(a.getName(),id,r.reason());}
  @PostMapping("/{id}/resume") public TaskResponse resume(Authentication a,@PathVariable Long id){return service.resume(a.getName(),id);}
  @PostMapping("/{id}/complete") public TaskResponse complete(Authentication a,@PathVariable Long id){return service.complete(a.getName(),id);}
+ @PostMapping("/{id}/checklist-completion")
+ public TaskResponse completeChecklist(Authentication authentication, @PathVariable Long id) {
+  return service.finishChecklistItem(authentication.getName(), id);
+ }
  @PostMapping("/{id}/cancel") public TaskResponse cancel(Authentication a,@PathVariable Long id,@Valid @RequestBody TaskReasonRequest r){return service.cancel(a.getName(),id,r.reason());}
  @PostMapping(value="/{id}/attachments",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) public ResponseEntity<TaskAttachmentResponse> attach(Authentication a,@PathVariable Long id,@RequestPart MultipartFile file){return ResponseEntity.status(HttpStatus.CREATED).body(service.attach(a.getName(),id,file));}
  @GetMapping("/{id}/attachments") public List<TaskAttachmentResponse> attachments(Authentication a,@PathVariable Long id){return service.attachments(a.getName(),id);}

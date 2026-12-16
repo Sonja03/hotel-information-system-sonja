@@ -28,11 +28,15 @@ export const API_URLS = {
   reservationWorkflows: {
     list: `${API_BASE_URL}/reservations`,
     availability: `${API_BASE_URL}/reservations/availability`,
+    quote: `${API_BASE_URL}/reservations/quote`,
     byId: (reservationId: number) => `${API_BASE_URL}/reservations/${reservationId}`,
+    pricing: (reservationId: number) => `${API_BASE_URL}/reservations/${reservationId}/pricing`,
     stay: (reservationId: number) => `${API_BASE_URL}/reservations/${reservationId}/stay`,
     status: (reservationId: number) => `${API_BASE_URL}/reservations/${reservationId}/status`,
     statusHistory: (reservationId: number) => `${API_BASE_URL}/reservations/${reservationId}/status-history`,
   },
+
+  bookingCatalog: API_BASE_URL + "/booking-catalog",
 
   guestCheckIn: {
     guests: `${API_BASE_URL}/guests`,
@@ -47,6 +51,8 @@ export const API_URLS = {
   },
 
   paymentWorkflows: {
+    refund: (reservationId: number, paymentId: number) =>
+      `${API_BASE_URL}/reservations/${reservationId}/payments/${paymentId}/refunds`,
     ledger: (reservationId: number) => `${API_BASE_URL}/reservations/${reservationId}/payments`,
     summary: (reservationId: number) => `${API_BASE_URL}/reservations/${reservationId}/payments/summary`,
     correction: (reservationId: number, paymentId: number) =>
@@ -75,6 +81,7 @@ export const API_URLS = {
     block: (taskId: number) => `${API_BASE_URL}/tasks/${taskId}/block`,
     resume: (taskId: number) => `${API_BASE_URL}/tasks/${taskId}/resume`,
     complete: (taskId: number) => `${API_BASE_URL}/tasks/${taskId}/complete`,
+    completeChecklist: (taskId: number) => `${API_BASE_URL}/tasks/${taskId}/checklist-completion`,
     cancel: (taskId: number) => `${API_BASE_URL}/tasks/${taskId}/cancel`,
   },
 

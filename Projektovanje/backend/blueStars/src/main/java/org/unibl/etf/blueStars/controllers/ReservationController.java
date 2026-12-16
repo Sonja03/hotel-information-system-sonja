@@ -25,6 +25,7 @@ import org.unibl.etf.blueStars.services.ReservationService;
 import org.unibl.etf.blueStars.services.CheckInService;
 import org.unibl.etf.blueStars.services.GuestService;
 import org.unibl.etf.blueStars.services.CheckOutService;
+import org.unibl.etf.blueStars.services.ReservationPricingService;
 
 import java.net.URI;
 import java.time.LocalDate;
@@ -41,6 +42,7 @@ public class ReservationController {
     private final GuestService guestService;
     private final CheckInService checkInService;
     private final CheckOutService checkOutService;
+    private final ReservationPricingService reservationPricingService;
 
     @GetMapping("/availability")
     public PageResponse<AvailableApartmentResponse> findAvailability(
@@ -60,14 +62,20 @@ public class ReservationController {
             @RequestParam(required = false) ReservationStatus status,
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) @jakarta.validation.constraints.Size(max = 120) String query,
             @PageableDefault(size = 20, sort = "checkInDate") Pageable pageable
     ) {
-        return reservationService.findAll(apartmentId, status, from, to, pageable);
+        return reservationService.findAll(apartmentId, status, from, to, query, pageable);
     }
 
     @GetMapping("/{reservationId}")
     public ReservationDetailsResponse findById(@PathVariable Integer reservationId) {
         return reservationService.findById(reservationId);
+    }
+
+    @GetMapping("/{reservationId}/pricing")
+    public ReservationPricingResponse pricing(@PathVariable Integer reservationId) {
+        return reservationPricingService.pricing(reservationService.requireEntity(reservationId));
     }
 
     @PostMapping
@@ -79,6 +87,11 @@ public class ReservationController {
         URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}")
                 .buildAndExpand(response.reservationId()).toUri();
         return ResponseEntity.created(location).body(response);
+    }
+
+    @PostMapping("/quote")
+    public ReservationPricingResponse quote(@Valid @RequestBody CreateReservationRequest request) {
+        return reservationService.quote(request);
     }
 
     @PatchMapping("/{reservationId}/stay")

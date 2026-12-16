@@ -25,7 +25,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query("""
             select coalesce(sum(payment.amount), 0) from Payment payment
             where payment.referencedPayment.paymentId = :paymentId
-              and payment.type = org.unibl.etf.blueStars.models.enums.PaymentType.CORRECTION
+              and payment.type in (
+                  org.unibl.etf.blueStars.models.enums.PaymentType.CORRECTION,
+                  org.unibl.etf.blueStars.models.enums.PaymentType.REFUND
+              )
             """)
-    BigDecimal correctionTotal(Long paymentId);
+    BigDecimal adjustmentTotal(Long paymentId);
 }

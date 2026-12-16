@@ -113,10 +113,13 @@ export interface CreateDamageRequest {
 }
 
 export type ReservationStatus =
+  | "DRAFT"
+  | "PENDING_DEPOSIT"
   | "CONFIRMED"
   | "CHECKED_IN"
   | "CHECKED_OUT"
   | "CANCELLED"
+  | "EXPIRED"
   | "NO_SHOW";
 
 export interface ReservationDetails {
@@ -127,6 +130,9 @@ export interface ReservationDetails {
   checkOutDate: string;
   nights: number;
   guestCount: number;
+  adultCount: number;
+  childCount: number;
+  confirmationCode: string;
   nightlyRate: string;
   totalPrice: string;
   note: string | null;
@@ -141,7 +147,27 @@ export interface ReservationDetails {
   version: number;
   createdAt: string;
   updatedAt: string;
+  contact?: BookingContact | null;
+  depositDueAt?: string | null;
 }
+
+export const BOOKING_SOURCES = [
+  "RECEPTION", "WALK_IN", "PHONE", "EMAIL", "HOTEL_WEBSITE", "BOOKING_COM", "EXPEDIA", "AGENCY", "COMPANY",
+] as const;
+export type BookingSource = typeof BOOKING_SOURCES[number];
+
+export type BookingContact = {
+  source: BookingSource;
+  holderName: string;
+  phone?: string;
+  email?: string;
+  payerName?: string;
+  externalReference?: string;
+  expectedArrival?: string;
+  expectedDeparture?: string;
+  specialRequests?: string;
+  rateOverrideReason?: string;
+};
 
 export interface AvailableApartment {
   apartmentId: number;
@@ -155,16 +181,96 @@ export interface AvailableApartment {
 }
 
 export interface ReservationCreateRequest {
+  waitlistId?: number;
   apartmentId: number;
   checkInDate: string;
   checkOutDate: string;
-  guestCount: number;
+  adultCount: number;
+  childCount: number;
   nightlyRate?: string | null;
+  ratePlanId: number;
+  stayPackageId?: number | null;
+  promotionCode?: string | null;
+  voucherCode?: string | null;
+  extraServices?: ExtraServiceSelectionRequest[];
+  depositRequired?: string | null;
   note?: string | null;
+  contact?: BookingContact;
+  expectedTotal?: string;
+  depositDueAt?: string;
+}
+
+export interface ExtraServiceSelectionRequest {
+  extraServiceId: number;
+  quantity: number;
+}
+
+export type BoardType = "ROOM_ONLY" | "BED_AND_BREAKFAST" | "HALF_BOARD" | "FULL_BOARD";
+export type PricingUnit = "PER_STAY" | "PER_NIGHT";
+
+export interface RatePlan {
+  ratePlanId: number;
+  name: string;
+  boardType: BoardType;
+  boardSupplementPerNight: number;
+}
+
+export interface StayPackage {
+  stayPackageId: number;
+  name: string;
+  description: string | null;
+  price: number;
+}
+
+export interface ExtraService {
+  extraServiceId: number;
+  name: string;
+  description: string | null;
+  price: number;
+  pricingUnit: PricingUnit;
+}
+
+export interface BookingCatalog {
+  ratePlans: RatePlan[];
+  stayPackages: StayPackage[];
+  extraServices: ExtraService[];
+}
+
+export interface ReservationExtraService {
+  reservationExtraServiceId: number | null;
+  serviceName: string;
+  pricingUnit: PricingUnit;
+  unitPrice: number;
+  quantity: number;
+  total: number;
+}
+
+export interface ReservationPricing {
+  reservationId: number | null;
+  nights: number;
+  accommodationTotal: number;
+  ratePlanName: string;
+  boardType: BoardType;
+  boardTotal: number;
+  packageName: string | null;
+  packageTotal: number;
+  extraServices: ReservationExtraService[];
+  extrasTotal: number;
+  promotionCode: string | null;
+  promotionDiscount: number;
+  voucherCode: string | null;
+  voucherAmount: number;
+  totalDue: number;
+  depositRequired: number;
+  depositDueAt?: string | null;
 }
 
 export interface ReservationStayUpdateRequest {
   checkOutDate: string;
+  checkInDate?: string;
+  apartmentId?: number;
+  reason?: string;
+  expectedVersion?: number;
 }
 
 export interface ReservationStatusUpdateRequest {
@@ -512,7 +618,8 @@ export interface CheckInResponse {
   checkedInAt: string;
 }
 
-export type PaymentType = "PAYMENT" | "CORRECTION" | "REVERSAL";
+export type PaymentType = "PAYMENT" | "CORRECTION" | "REVERSAL" | "REFUND";
+export type PaymentMethod = "CASH" | "CARD" | "BANK_TRANSFER" | "OTHER";
 
 export type PaymentStatus = "UNPAID" | "PARTIALLY_PAID" | "PAID";
 
@@ -520,6 +627,7 @@ export interface Payment {
   paymentId: number;
   reservationId: number;
   type: PaymentType;
+  method?: PaymentMethod | null;
   amount: string;
   referencedPaymentId: number | null;
   reference: string | null;
@@ -533,6 +641,7 @@ export interface PaymentSummary {
   totalDue: string;
   netPaid: string;
   outstandingBalance: string;
+  refundDue: string;
   status: PaymentStatus;
 }
 
@@ -562,6 +671,13 @@ export interface RecordPaymentRequest {
   amount: string;
   reference?: string | null;
   note?: string | null;
+  method: PaymentMethod;
+}
+
+export interface RefundPaymentRequest {
+  amount: string;
+  reason: string;
+  reference?: string | null;
 }
 
 export interface CorrectPaymentRequest {

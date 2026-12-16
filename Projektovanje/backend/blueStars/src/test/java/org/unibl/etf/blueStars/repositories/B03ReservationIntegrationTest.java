@@ -141,7 +141,7 @@ class B03ReservationIntegrationTest {
     }
 
     @Test
-    void databaseRejectsChangingTheReservedApartment() {
+    void databaseRejectsMovingAReservationToAConflictingApartment() {
         AppUser manager = appUserRepository.save(manager("b03-immutable@example.invalid", "9700000000004"));
         var type = apartmentTypeService.create(new ApartmentTypeRequest(
                 "B03 Immutable", null, 2, new BigDecimal("110.00")));
@@ -152,12 +152,14 @@ class B03ReservationIntegrationTest {
         LocalDate checkIn = LocalDate.now().plusDays(40);
         var reservation = reservationService.create(new CreateReservationRequest(
                 first.apartmentId(), checkIn, checkIn.plusDays(2), 1, null, null), manager.getEmail());
+        reservationService.create(new CreateReservationRequest(
+                second.apartmentId(), checkIn.plusDays(1), checkIn.plusDays(3), 1, null, null), manager.getEmail());
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "update efikas.reservation set \"ApartmentId\" = ? where \"ReservationId\" = ?",
                 second.apartmentId(), reservation.reservationId()))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("cannot be changed");
+                .hasMessageContaining("already has a blocking reservation");
     }
 
     private static AppUser manager(String email, String jmbg) {

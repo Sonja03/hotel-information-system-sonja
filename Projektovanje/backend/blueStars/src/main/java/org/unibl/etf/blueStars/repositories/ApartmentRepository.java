@@ -34,10 +34,11 @@ public interface ApartmentRepository extends JpaRepository<Apartment, Integer>, 
                   select reservation.reservationId from Reservation reservation
                   where reservation.apartment = apartment
                     and reservation.status in (
+                        org.unibl.etf.blueStars.models.enums.ReservationStatus.PENDING_DEPOSIT,
                         org.unibl.etf.blueStars.models.enums.ReservationStatus.CONFIRMED,
                         org.unibl.etf.blueStars.models.enums.ReservationStatus.CHECKED_IN
                     )
-                    and reservation.checkInDate < :checkOutDate
+                    and coalesce(reservation.roomAssignedFrom, reservation.checkInDate) < :checkOutDate
                     and reservation.checkOutDate > :checkInDate
               )
               and not exists (
