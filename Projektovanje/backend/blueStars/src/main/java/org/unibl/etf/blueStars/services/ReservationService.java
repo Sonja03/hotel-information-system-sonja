@@ -64,6 +64,7 @@ public class ReservationService {
     private final ApartmentStatusHistoryRepository apartmentHistory;
     private final TaskService taskService;
     private final ReservationGroupRoomRepository reservationGroupRoomRepository;
+    private final CancellationPenaltyService cancellationPenaltyService;
 
     @Transactional(readOnly = true)
     public PageResponse<AvailableApartmentResponse> findAvailability(
@@ -223,6 +224,7 @@ public class ReservationService {
                 ? apartment.getType().getDefaultNightlyRate()
                 : request.nightlyRate());
         reservation.setRatePlanName(ratePlan.getName());
+        cancellationPenaltyService.snapshotTerms(reservation, ratePlan);
         reservation.setBoardType(ratePlan.getBoardType());
         reservation.setBoardSupplementPerNight(ratePlan.getBoardSupplementPerNight());
         reservation.setPackageName(stayPackage == null ? null : stayPackage.getName());
@@ -280,6 +282,7 @@ public class ReservationService {
             if (reservation.getStatus() != ReservationStatus.PENDING_DEPOSIT) {
                 continue;
             }
+            cancellationPenaltyService.applyOnClose(reservation, ReservationStatus.EXPIRED);
             reservation.setStatus(ReservationStatus.EXPIRED);
             appendStatus(reservation, ReservationStatus.EXPIRED, null, "Deposit deadline expired.");
             reservationRepository.flush();
@@ -413,9 +416,18 @@ public class ReservationService {
             throw new DomainConflictException("A reservation cannot be marked no-show before its check-in date.");
         }
         AppUser actor = requireActor(actorEmail);
+        cancellationPenaltyService.applyOnClose(reservation, request.status());
+        if (request.expectedPenalty() != null
+                && request.expectedPenalty().compareTo(reservation.getPenaltyAmount()) != 0) {
+            throw new DomainConflictException("The cancellation penalty changed. Review the settlement again.");
+        }
         clearCheckInClaim(reservation, actor);
         reservation.setStatus(request.status());
-        appendStatus(reservation, request.status(), actor, request.reason().trim());
+        String closingNote = request.reason().trim();
+        if (reservation.getPenaltyAmount().signum() > 0) {
+            closingNote += " Penalty " + reservation.getPenaltyAmount().toPlainString() + ".";
+        }
+        appendStatus(reservation, request.status(), actor, closingNote.substring(0, Math.min(closingNote.length(), 300)));
         auditLogService.record(request.status() == ReservationStatus.CANCELLED
                         ? AuditEvent.RESERVATION_CANCELLED : AuditEvent.RESERVATION_NO_SHOW,
                 actor, reservation, reservation.getApartment(), null, request.reason().trim());

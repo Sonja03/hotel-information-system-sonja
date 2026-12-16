@@ -10,6 +10,8 @@ public record PaymentSummaryResponse(
         BigDecimal netPaid,
         BigDecimal outstandingBalance,
         PaymentStatus status,
-        BigDecimal refundDue
+        BigDecimal refundDue,
+        BigDecimal penaltyAmount,
+        BigDecimal retainedAmount
 ) {
 }

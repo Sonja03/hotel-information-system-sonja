@@ -60,13 +60,19 @@ public class PaymentService {
     public PaymentResponse record(Integer reservationId, RecordPaymentRequest request, String actorEmail) {
         Reservation reservation = lockReservation(reservationId);
         ensureReceiptNotIssued(reservationId);
+        BigDecimal amount = money(request.amount());
         if (reservation.getStatus() == ReservationStatus.CANCELLED
                 || reservation.getStatus() == ReservationStatus.NO_SHOW) {
-            throw new DomainConflictException("A new payment cannot be recorded for a cancelled or no-show reservation.");
+            BigDecimal debt = penalty(reservation).subtract(netPaid(reservationId));
+            if (debt.signum() <= 0) {
+                throw new DomainConflictException("A new payment cannot be recorded for a cancelled or no-show reservation.");
+            }
+            if (amount.compareTo(debt) > 0) {
+                throw new DomainConflictException("Only the unpaid penalty of " + debt.toPlainString() + " can be collected.");
+            }
         }
         requireOpenDepositDeadline(reservation);
 
-        BigDecimal amount = money(request.amount());
         ensureNetWithinObligation(reservation, netPaid(reservationId).add(amount));
 
         Payment payment = new Payment();
@@ -158,7 +164,13 @@ public class PaymentService {
         if (amount.signum() <= 0 || amount.compareTo(remainingAmount(original)) > 0) {
             throw new DomainConflictException("The refund must be positive and cannot exceed the remaining payment.");
         }
-        ensureNetWithinObligation(reservation, netPaid(reservationId).subtract(amount));
+        BigDecimal netBefore = netPaid(reservationId);
+        ensureNetWithinObligation(reservation, netBefore.subtract(amount));
+        if (CancellationPenaltyService.isClosed(reservation.getStatus())
+                && netBefore.subtract(amount).compareTo(penalty(reservation).min(netBefore)) < 0) {
+            throw new DomainConflictException("The refund cannot exceed the refundable amount of "
+                    + netBefore.subtract(penalty(reservation)).max(ZERO).toPlainString() + ".");
+        }
         Payment refund = referencedEntry(
                 reservation, original, PaymentType.REFUND, amount.negate(), request.reason(), actorEmail);
         refund.setReference(normalizeNullable(request.reference()));
@@ -276,14 +288,18 @@ public class PaymentService {
     }
 
     private PaymentSummaryResponse toSummary(Reservation reservation, BigDecimal netPaid) {
-        boolean cancelledStay = switch (reservation.getStatus()) {
-            case CANCELLED, NO_SHOW, EXPIRED -> true;
-            default -> false;
-        };
-        BigDecimal totalDue = cancelledStay ? ZERO : totalDue(reservation);
+        boolean cancelledStay = CancellationPenaltyService.isClosed(reservation.getStatus());
+        // After a cancellation or no-show the guest owes only the penalty the hotel keeps.
+        BigDecimal penalty = cancelledStay ? penalty(reservation) : ZERO;
+        BigDecimal totalDue = cancelledStay ? penalty : totalDue(reservation);
         return new PaymentSummaryResponse(
                 reservation.getReservationId(), totalDue, netPaid, totalDue.subtract(netPaid).max(ZERO),
-                deriveStatus(netPaid, totalDue), cancelledStay ? netPaid : ZERO);
+                deriveStatus(netPaid, totalDue), cancelledStay ? netPaid.subtract(penalty).max(ZERO) : ZERO,
+                penalty, cancelledStay ? netPaid.min(penalty) : ZERO);
+    }
+
+    private static BigDecimal penalty(Reservation reservation) {
+        return reservation.getPenaltyAmount() == null ? ZERO : money(reservation.getPenaltyAmount());
     }
 
     private static PaymentResponse toResponse(Payment payment) {

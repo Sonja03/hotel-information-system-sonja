@@ -5,6 +5,7 @@ import java.util.List;
 public record BookingCatalogResponse(
         List<RatePlanResponse> ratePlans,
         List<StayPackageResponse> stayPackages,
-        List<ExtraServiceResponse> extraServices
+        List<ExtraServiceResponse> extraServices,
+        List<CancellationPolicyResponse> cancellationPolicies
 ) {
 }

@@ -45,6 +45,7 @@ public class ReservationController {
     private final CheckOutService checkOutService;
     private final ReservationPricingService reservationPricingService;
     private final ReservationEmailService reservationEmailService;
+    private final org.unibl.etf.blueStars.services.CancellationPenaltyService cancellationPenaltyService;
 
     @GetMapping("/availability")
     public PageResponse<AvailableApartmentResponse> findAvailability(
@@ -120,6 +121,14 @@ public class ReservationController {
             Authentication authentication
     ) {
         return checkOutService.checkOut(reservationId, authentication.getName());
+    }
+
+    @GetMapping("/{reservationId}/cancellation-quote")
+    public CancellationQuoteResponse cancellationQuote(
+            @PathVariable Integer reservationId,
+            @RequestParam(defaultValue = "CANCELLED") ReservationStatus status
+    ) {
+        return cancellationPenaltyService.quote(reservationId, status);
     }
 
     @PostMapping("/{reservationId}/confirmation-email")

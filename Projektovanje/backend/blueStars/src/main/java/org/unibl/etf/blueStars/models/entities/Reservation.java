@@ -90,6 +90,31 @@ public class Reservation {
     @Column(name = "\"DepositDueAt\"")
     private Instant depositDueAt;
 
+    @Column(name = "\"CancellationPolicyName\"", updatable = false, length = 80)
+    private String cancellationPolicyName;
+
+    @Column(name = "\"FreeCancellationDays\"", updatable = false)
+    private Integer freeCancellationDays;
+
+    @Column(name = "\"LateCancellationPercent\"", updatable = false, precision = 5, scale = 2)
+    private BigDecimal lateCancellationPercent;
+
+    @Column(name = "\"NoShowPercent\"", updatable = false, precision = 5, scale = 2)
+    private BigDecimal noShowPercent;
+
+    @Column(name = "\"NonRefundable\"", updatable = false)
+    private Boolean nonRefundable;
+
+    /** Amount the hotel keeps after a cancellation or no-show; fixed when the reservation closes. */
+    @Column(name = "\"PenaltyAmount\"", precision = 12, scale = 2)
+    private BigDecimal penaltyAmount;
+
+    @Column(name = "\"PenaltyPercent\"", precision = 5, scale = 2)
+    private BigDecimal penaltyPercent;
+
+    @Column(name = "\"ClosedAt\"")
+    private Instant closedAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "\"ReservationGroupId\"", updatable = false)
     private ReservationGroup group;

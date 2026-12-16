@@ -29,4 +29,9 @@ public class RatePlan {
 
     @Column(name = "\"Active\"", nullable = false)
     private boolean active = true;
+
+    /** Terms copied onto reservations with this tariff; the default policy applies when empty. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "\"CancellationPolicyId\"")
+    private CancellationPolicy cancellationPolicy;
 }
