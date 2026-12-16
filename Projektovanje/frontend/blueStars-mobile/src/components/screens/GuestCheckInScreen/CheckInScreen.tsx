@@ -20,7 +20,8 @@ import { isAxiosError } from "axios";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { confirmAction } from "@/src/util/confirmAction";
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function CheckInScreen() {
@@ -83,7 +84,7 @@ export default function CheckInScreen() {
 
   const confirmCheckIn = () => {
     const primaryGuest = (guests.data ?? []).find((entry) => entry.primaryGuest)?.guest;
-    Alert.alert(t("guestCheckIn.checkIn.confirmTitle"), t("guestCheckIn.checkIn.confirmMessage", {
+    confirmAction(t("guestCheckIn.checkIn.confirmTitle"), t("guestCheckIn.checkIn.confirmMessage", {
       apartment: reservationData.apartmentName,
       checkIn: reservationData.checkInDate,
       checkOut: reservationData.checkOutDate,
@@ -110,7 +111,7 @@ export default function CheckInScreen() {
   };
 
   const confirmTakeover = () => {
-    Alert.alert(t("guestCheckIn.takeoverConfirmTitle"), t("guestCheckIn.takeoverConfirmMessage", { id: activeClaimerId }), [
+    confirmAction(t("guestCheckIn.takeoverConfirmTitle"), t("guestCheckIn.takeoverConfirmMessage", { id: activeClaimerId }), [
       { text: t("guestCheckIn.common.cancel"), style: "cancel" },
       { text: t("guestCheckIn.claim.takeover"), onPress: () => handleClaim("takeover") },
     ]);

@@ -1,4 +1,4 @@
-import { Payment, PaymentMethod, PaymentStatus } from "@/src/types/types";
+import { Payment, PaymentMethod, PaymentStatus, ReservationPayer } from "@/src/types/types";
 import { useCorrectPayment, usePaymentLedger, usePaymentSummary, useRecordPayment, useRefundPayment, useReversePayment } from "@/src/hooks/usePaymentWorkflows";
 import { useProfile } from "@/src/hooks/useProfile";
 import { useReservationDetail } from "@/src/hooks/useReservationWorkflows";
@@ -15,24 +15,18 @@ import {
   paymentAmountSign,
 } from "@/src/components/screens/PaymentWorkflowScreen/paymentWorkflowHelpers";
 import { isAxiosError } from "axios";
+import { confirmAction } from "@/src/util/confirmAction";
 import { SplitBillingPanel, usePayers } from "@/src/components/screens/ReservationSalesScreen/SplitBillingPanel";
-import { ReservationPayer } from "@/src/types/types";
 import { useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type PaymentForm = "record" | "correction" | "reversal" | "refund";
 const paymentMethods: PaymentMethod[] = ["CASH", "CARD", "BANK_TRANSFER", "OTHER"];
 
-function confirmPayment(title: string, message: string, buttons: Parameters<typeof Alert.alert>[2]) {
-  if (Platform.OS === "web") {
-    if (window.confirm(`${title}\n\n${message}`)) buttons?.find((button) => button.onPress)?.onPress?.();
-    return;
-  }
-  Alert.alert(title, message, buttons);
-}
+const confirmPayment = confirmAction;
 
 export default function PaymentWorkflowScreen() {
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();

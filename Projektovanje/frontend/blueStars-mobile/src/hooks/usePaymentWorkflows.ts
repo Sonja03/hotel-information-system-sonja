@@ -25,6 +25,9 @@ const refreshPaymentDependencies = async (
     queryClient.invalidateQueries({ queryKey: reservationWorkflowQueryKeys.reservation(reservationId) }),
     queryClient.invalidateQueries({ queryKey: reservationWorkflowQueryKeys.root }),
     queryClient.invalidateQueries({ queryKey: ["agent-dashboard"] }),
+    // Payer balances and cancellation settlements depend on the payment ledger.
+    queryClient.invalidateQueries({ queryKey: ["reservation-payers"] }),
+    queryClient.invalidateQueries({ queryKey: ["reservation-cancellation", reservationId] }),
   ]);
 
   if (refetchImmediately) {

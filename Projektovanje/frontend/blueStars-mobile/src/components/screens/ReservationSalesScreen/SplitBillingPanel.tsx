@@ -1,6 +1,6 @@
 import { reservationExtrasService, reservationSalesQueryKeys } from "@/src/api/services/reservationSalesService";
 import { FilterChip, PrimaryButton } from "@/src/components/screens/ReservationWorkflowScreen/ReservationWorkflowUi";
-import { formatMoney } from "@/src/components/screens/ReservationWorkflowScreen/reservationWorkflowHelpers";
+import { formatPaymentAmount } from "@/src/components/screens/PaymentWorkflowScreen/paymentWorkflowHelpers";
 import { useTheme } from "@/src/providers/ThemeProvider";
 import { CHARGE_CATEGORIES, ChargeCategory, PayerType, ReservationPayer } from "@/src/types/types";
 import { getUserFacingErrorMessage } from "@/src/util/apiError";
@@ -24,7 +24,7 @@ export function usePayers(reservationId: number | null) {
 export function SplitBillingPanel({ reservationId, editable, onChanged }: {
   reservationId: number; editable: boolean; onChanged: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { Colors } = useTheme();
   const client = useQueryClient();
   const payers = usePayers(reservationId);
@@ -63,6 +63,7 @@ export function SplitBillingPanel({ reservationId, editable, onChanged }: {
     assign.mutate({ reservationId, assignments: { ...owners(), [category]: payer.payerId } });
 
   const currency = t("reservationWorkflow.common.currency");
+  const formatMoney = (value: number, unit: string) => formatPaymentAmount(value.toFixed(2), unit, i18n.language);
   const list = payers.data ?? [];
 
   return <SalesSection title={t("reservationSales.payers.title")}>

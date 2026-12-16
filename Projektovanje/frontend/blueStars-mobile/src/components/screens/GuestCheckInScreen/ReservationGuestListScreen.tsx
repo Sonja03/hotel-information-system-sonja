@@ -10,7 +10,8 @@ import { getUserFacingErrorMessage } from "@/src/util/apiError";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { confirmAction } from "@/src/util/confirmAction";
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function ReservationGuestListScreen() {
@@ -59,7 +60,7 @@ export default function ReservationGuestListScreen() {
   };
 
   const remove = (guestId: number, name: string) => {
-    Alert.alert(t("guestCheckIn.guest.removeTitle"), t("guestCheckIn.guest.removeMessage", { name }), [
+    confirmAction(t("guestCheckIn.guest.removeTitle"), t("guestCheckIn.guest.removeMessage", { name }), [
       { text: t("guestCheckIn.common.cancel"), style: "cancel" },
       {
         text: t("guestCheckIn.guest.remove"),

@@ -610,7 +610,8 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
             onPress={onSubmit} loading={isSubmitting} icon={reviewedPrice ? "Save" : "ClipboardCheck"} />}
       </View>
     </View>
-    {reviewedPrice ? <Pressable accessibilityRole="button" onPress={offerMode ? onSubmit : onSaveOffer} disabled={isSubmitting}>
+    {reviewedPrice ? <Pressable accessibilityRole="button" onPress={offerMode ? onSubmit : onSaveOffer} disabled={isSubmitting}
+      accessibilityLabel={offerMode ? t("reservationSales.offers.bookInstead") : t("reservationSales.offers.saveAsOffer")}>
       <Text style={{ color: Colors.primary, fontWeight: "700", textAlign: "center" }}>
         {offerMode ? t("reservationSales.offers.bookInstead") : t("reservationSales.offers.saveAsOffer")}
       </Text>
