@@ -80,6 +80,8 @@ export interface ReservationDetails {
   updatedAt: string;
   contact?: BookingContact | null;
   depositDueAt?: string | null;
+  reservationGroupId?: number | null;
+  reservationGroupCode?: string | null;
 }
 
 export const BOOKING_SOURCES = [
@@ -144,6 +146,8 @@ export interface RatePlan {
   name: string;
   boardType: BoardType;
   boardSupplementPerNight: number;
+  cancellationPolicyId?: number | null;
+  cancellationPolicyName?: string | null;
 }
 
 export interface StayPackage {
@@ -165,6 +169,7 @@ export interface BookingCatalog {
   ratePlans: RatePlan[];
   stayPackages: StayPackage[];
   extraServices: ExtraService[];
+  cancellationPolicies?: CancellationPolicy[];
 }
 
 export interface ReservationExtraService {
@@ -207,6 +212,7 @@ export interface ReservationStayUpdateRequest {
 export interface ReservationStatusUpdateRequest {
   status: "CANCELLED" | "NO_SHOW";
   reason: string;
+  expectedPenalty?: string;
 }
 
 export interface ReservationStatusHistory {
@@ -565,6 +571,8 @@ export interface Payment {
   reason: string | null;
   recordedByUserId: number;
   recordedAt: string;
+  payerId?: number | null;
+  payerName?: string | null;
 }
 
 export interface PaymentSummary {
@@ -574,6 +582,8 @@ export interface PaymentSummary {
   outstandingBalance: string;
   refundDue: string;
   status: PaymentStatus;
+  penaltyAmount?: string;
+  retainedAmount?: string;
 }
 
 export interface DemoReceipt {
@@ -596,6 +606,15 @@ export interface DemoReceipt {
   currency: string;
   pdfSha256: string;
   pdfDownloadPath: string;
+  payers?: ReceiptPayerLine[];
+}
+
+export interface ReceiptPayerLine {
+  name: string;
+  taxId: string | null;
+  charges: string[];
+  amount: string;
+  paid: string;
 }
 
 export interface RecordPaymentRequest {
@@ -603,6 +622,7 @@ export interface RecordPaymentRequest {
   reference?: string | null;
   note?: string | null;
   method: PaymentMethod;
+  payerId?: number | null;
 }
 
 export interface RefundPaymentRequest {
@@ -665,4 +685,227 @@ export interface UnregisterPushNotificationTokenRequest {
 // ================ Settings =====================
 export interface AppErrorDTO {
 	note: string;
+}
+
+// Group reservations
+export type ReservationGroupStatus = "BLOCKED" | "NEEDS_REVIEW" | "CONFIRMED" | "RELEASED";
+
+export interface GroupRoomRequest {
+  apartmentId: number;
+  adultCount: number;
+  childCount: number;
+  ratePlanId: number;
+  stayPackageId?: number | null;
+}
+
+export interface CreateReservationGroupRequest {
+  name: string;
+  contactName: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  bookingSource?: BookingSource;
+  checkInDate: string;
+  checkOutDate: string;
+  blockExpiresAt?: string;
+  note?: string;
+  rooms: GroupRoomRequest[];
+}
+
+export interface ReservationGroupRoom {
+  groupRoomId: number;
+  apartmentId: number;
+  apartmentName: string;
+  apartmentTypeName: string;
+  capacity: number;
+  adultCount: number;
+  childCount: number;
+  ratePlanId: number;
+  ratePlanName: string;
+  stayPackageId: number | null;
+  stayPackageName: string | null;
+  reservationId: number | null;
+  confirmationCode: string | null;
+  reservationStatus: ReservationStatus | null;
+  totalDue: number | null;
+  available: boolean;
+}
+
+export interface ReservationGroup {
+  groupId: number;
+  groupCode: string;
+  name: string;
+  contactName: string;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  bookingSource: BookingSource;
+  checkInDate: string;
+  checkOutDate: string;
+  nights: number;
+  status: ReservationGroupStatus;
+  blockExpiresAt: string | null;
+  note: string | null;
+  reviewReason: string | null;
+  roomCount: number;
+  guestCount: number;
+  totalDue: number | null;
+  rooms: ReservationGroupRoom[];
+  version: number;
+  createdAt: string;
+}
+
+export interface ReservationGroupQuote {
+  groupId: number;
+  rooms: { apartmentId: number; apartmentName: string; available: boolean; pricing: ReservationPricing | null; problem: string | null }[];
+  totalDue: number;
+  allAvailable: boolean;
+}
+
+export interface ConfirmReservationGroupRequest {
+  depositPerRoom?: string;
+  depositDueAt?: string;
+  expectedTotal?: string;
+  expectedVersion?: number;
+}
+
+// Offers and guest e-mails
+export type ReservationOfferStatus = "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
+export type GuestEmailStatus = "SENT" | "FAILED" | "LOGGED";
+
+export interface GuestEmail {
+  emailId: number;
+  kind: "OFFER" | "RESERVATION_CONFIRMATION";
+  offerId: number | null;
+  reservationId: number | null;
+  recipient: string;
+  subject: string;
+  body: string;
+  channel: "SMTP" | "SES" | "LOG";
+  status: GuestEmailStatus;
+  errorMessage: string | null;
+  sentByUserId: number;
+  createdAt: string;
+}
+
+export interface ReservationOfferOption {
+  optionId: number;
+  optionNumber: number;
+  label: string | null;
+  apartmentId: number;
+  apartmentName: string;
+  apartmentTypeName: string;
+  checkInDate: string;
+  checkOutDate: string;
+  nights: number;
+  adultCount: number;
+  childCount: number;
+  quotedTotal: number;
+  quotedDeposit: number;
+  pricing: ReservationPricing;
+  booking: ReservationCreateRequest;
+  createdAt: string;
+}
+
+export interface ReservationOffer {
+  offerId: number;
+  offerCode: string;
+  status: ReservationOfferStatus;
+  lapsed: boolean;
+  guestName: string;
+  guestEmail: string | null;
+  guestPhone: string | null;
+  bookingSource: BookingSource;
+  validUntil: string;
+  note: string | null;
+  closeReason: string | null;
+  acceptedOptionId: number | null;
+  reservationId: number | null;
+  confirmationCode: string | null;
+  options: ReservationOfferOption[];
+  lastEmail: GuestEmail | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateReservationOfferRequest {
+  guestName: string;
+  guestEmail?: string;
+  guestPhone?: string;
+  bookingSource?: BookingSource;
+  validUntil: string;
+  note?: string;
+  options: { label?: string; booking: ReservationCreateRequest }[];
+}
+
+// Cancellation terms and settlement
+export interface CancellationPolicy {
+  cancellationPolicyId: number;
+  name: string;
+  description: string | null;
+  freeCancellationDays: number;
+  lateCancellationPercent: number;
+  noShowPercent: number;
+  nonRefundable: boolean;
+  defaultPolicy: boolean;
+  active: boolean;
+}
+
+export interface CancellationQuote {
+  reservationId: number;
+  closingStatus: ReservationStatus;
+  settled: boolean;
+  policyName: string | null;
+  terms: string | null;
+  daysBeforeArrival: number;
+  freeOfCharge: boolean;
+  penaltyPercent: number;
+  reservationTotal: number;
+  penaltyAmount: number;
+  netPaid: number;
+  retainedAmount: number;
+  refundDue: number;
+  debt: number;
+}
+
+// Split billing
+export type PayerType = "GUEST" | "COMPANY" | "AGENCY" | "OTHER";
+export type ChargeCategory = "ACCOMMODATION" | "BOARD" | "PACKAGE" | "EXTRAS";
+export const CHARGE_CATEGORIES: ChargeCategory[] = ["ACCOMMODATION", "BOARD", "PACKAGE", "EXTRAS"];
+
+export interface ReservationPayer {
+  payerId: number;
+  name: string;
+  payerType: PayerType;
+  taxId: string | null;
+  email: string | null;
+  address: string | null;
+  primary: boolean;
+}
+
+export interface ReservationPayerRequest {
+  name: string;
+  payerType: PayerType;
+  taxId?: string;
+  email?: string;
+  address?: string;
+  primary: boolean;
+}
+
+export interface BillSplit {
+  reservationId: number;
+  total: number;
+  netPaid: number;
+  balance: number;
+  settled: boolean;
+  charges: Record<ChargeCategory, number>;
+  payers: {
+    payerId: number | null;
+    name: string;
+    payerType: PayerType;
+    primary: boolean;
+    categories: ChargeCategory[];
+    due: number;
+    paid: number;
+    balance: number;
+  }[];
 }

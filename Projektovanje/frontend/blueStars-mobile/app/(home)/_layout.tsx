@@ -32,6 +32,11 @@ export default function HomeRootLayout() {
             <Stack.Screen name="reservations/[id]/payments" options={{ title: t('paymentWorkflow.navigation.title') }} />
             <Stack.Screen name="reservations/addReservation" options={{ title: t('reservationWorkflow.navigation.createTitle') }} />
             <Stack.Screen name="reservations/waitlist" options={{ title: t('reservationWorkflow.waitlist.title') }} />
+            <Stack.Screen name="reservations/offers/index" options={{ title: t('reservationSales.offers.title') }} />
+            <Stack.Screen name="reservations/offers/[offerId]" options={{ title: t('reservationSales.offers.detailTitle') }} />
+            <Stack.Screen name="reservations/groups/index" options={{ title: t('reservationSales.groups.title') }} />
+            <Stack.Screen name="reservations/groups/new" options={{ title: t('reservationSales.groups.newTitle') }} />
+            <Stack.Screen name="reservations/groups/[groupId]" options={{ title: t('reservationSales.groups.detailTitle') }} />
             <Stack.Screen name="tasks" options={{ title: t('dashboard.navigation.tasksTitle') }} />
             <Stack.Screen name="tasks/create" options={{ title: t('taskWorkforce.agent.createTitle') }} />
             <Stack.Screen name="tasks/[id]" options={{ title: t('taskWorkforce.detail.title') }} />

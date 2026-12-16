@@ -15,7 +15,7 @@ import {
 import { useApartmentTypes } from "@/src/hooks/useApartmentCatalog";
 import { useBookingCatalog, useCreateReservation, useReservationAvailability } from "@/src/hooks/useReservationWorkflows";
 import { useTheme } from "@/src/providers/ThemeProvider";
-import { AvailableApartment, BookingContact, ExtraService, RatePlan, ReservationCreateRequest, ReservationPricing, StayPackage } from "@/src/types/types";
+import { AvailableApartment, BookingContact, ExtraService, RatePlan, ReservationCreateRequest, ReservationOffer, ReservationPricing, StayPackage } from "@/src/types/types";
 import { getUserFacingErrorMessage } from "@/src/util/apiError";
 import { isAxiosError } from "axios";
 import { router, useLocalSearchParams } from "expo-router";
@@ -26,6 +26,7 @@ import { Calendar } from "react-native-calendars";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parsePositiveId } from "@/src/util/idParams";
+import { reservationOfferService, reservationSalesQueryKeys } from "@/src/api/services/reservationSalesService";
 import { ReservationContactFields } from "./ReservationContactFields";
 import { ReservationPriceBreakdown } from "./ReservationPriceBreakdown";
 
@@ -33,18 +34,22 @@ type FormStep = 1 | 2 | 3;
 type DateField = "checkIn" | "checkOut";
 
 export default function ReservationCreateScreen() {
-  const params = useLocalSearchParams<{ waitlistId?: string }>();
+  const params = useLocalSearchParams<{
+    waitlistId?: string; mode?: string; offerId?: string; arrival?: string; departure?: string; adults?: string; children?: string;
+  }>();
   const waitlistId = parsePositiveId(params.waitlistId);
+  const offerId = parsePositiveId(params.offerId);
+  const offerMode = params.mode === "offer" || offerId !== null;
   const queryClient = useQueryClient();
   const { Colors } = useTheme();
   const { t, i18n } = useTranslation();
   const today = getLocalDateKey();
   const [step, setStep] = useState<FormStep>(1);
   const [dateField, setDateField] = useState<DateField>("checkIn");
-  const [checkInDate, setCheckInDate] = useState("");
-  const [checkOutDate, setCheckOutDate] = useState("");
-  const [adultCountText, setAdultCountText] = useState("1");
-  const [childCountText, setChildCountText] = useState("0");
+  const [checkInDate, setCheckInDate] = useState(params.arrival ?? "");
+  const [checkOutDate, setCheckOutDate] = useState(params.departure ?? "");
+  const [adultCountText, setAdultCountText] = useState(params.adults ?? "1");
+  const [childCountText, setChildCountText] = useState(params.children ?? "0");
   const [apartmentTypeId, setApartmentTypeId] = useState<number>();
   const [selectedApartment, setSelectedApartment] = useState<AvailableApartment>();
   const [nightlyRate, setNightlyRate] = useState("");
@@ -109,6 +114,23 @@ export default function ReservationCreateScreen() {
   const bookingCatalog = useBookingCatalog();
   const createReservation = useCreateReservation();
   const quoteReservation = useMutation({ mutationFn: reservationWorkflowService.quote });
+  const createOffer = useMutation({ mutationFn: reservationOfferService.create });
+  const addOfferOption = useMutation({ mutationFn: reservationOfferService.addOption });
+  const existingOffer = useQuery({
+    queryKey: reservationSalesQueryKeys.offer(offerId ?? 0),
+    queryFn: () => reservationOfferService.find(offerId!),
+    enabled: offerId !== null,
+  });
+  const [loadedOfferId, setLoadedOfferId] = useState<number>();
+  useEffect(() => {
+    const offer = existingOffer.data;
+    if (!offer || offer.offerId === loadedOfferId) {
+      return;
+    }
+    setContact({ source: offer.bookingSource, holderName: offer.guestName,
+      email: offer.guestEmail ?? undefined, phone: offer.guestPhone ?? undefined });
+    setLoadedOfferId(offer.offerId);
+  }, [existingOffer.data, loadedOfferId]);
   const normalizedNightlyRate = normalizeDecimalInput(nightlyRate);
   const normalizedDepositRequired = normalizeDecimalInput(depositRequired);
   const hasCustomRate = normalizedNightlyRate.length > 0;
@@ -195,46 +217,46 @@ export default function ReservationCreateScreen() {
     setAcceptedQuote(undefined);
   };
 
-  const submit = (confirm: boolean) => {
+  const buildRequest = (): ReservationCreateRequest | null => {
     if (!selectedApartment) {
       setFormError(t("reservationWorkflow.validation.chooseApartment"));
-      return;
+      return null;
     }
     if (!ratePlanId) {
       setFormError(t("reservationWorkflow.validation.ratePlan"));
-      return;
+      return null;
     }
     if (hasCustomRate && !isValidDecimalAmount(normalizedNightlyRate)) {
       setFormError(t("reservationWorkflow.validation.nightlyRate"));
-      return;
+      return null;
     }
     if (hasDepositRequired && (!isValidDecimalAmount(normalizedDepositRequired) || Number(normalizedDepositRequired) <= 0)) {
       setFormError(t("reservationWorkflow.validation.deposit"));
-      return;
+      return null;
     }
     if (note.length > 256) {
       setFormError(t("reservationWorkflow.validation.note"));
-      return;
+      return null;
     }
     if (!contact.holderName.trim() || (contact.source !== "WALK_IN" && !contact.phone?.trim() && !contact.email?.trim())) {
       setFormError(t("reservationWorkflow.booking.contactRequired"));
-      return;
+      return null;
     }
     if (contact.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim())) {
       setFormError(t("reservationWorkflow.booking.invalidEmail"));
-      return;
+      return null;
     }
     if ((contact.source === "BOOKING_COM" || contact.source === "EXPEDIA") && !contact.externalReference?.trim()) {
       setFormError(t("reservationWorkflow.booking.referenceRequired"));
-      return;
+      return null;
     }
     if ([contact.expectedArrival, contact.expectedDeparture].some((value) => value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value))) {
       setFormError(t("reservationWorkflow.booking.invalidTime"));
-      return;
+      return null;
     }
     if (hasCustomRate && !contact.rateOverrideReason?.trim()) {
       setFormError(t("reservationWorkflow.booking.overrideReasonRequired"));
-      return;
+      return null;
     }
 
     const extraServices = selectedExtraServiceIds.map((extraServiceId) => ({
@@ -243,7 +265,7 @@ export default function ReservationCreateScreen() {
     }));
     if (extraServices.some(({ quantity }) => !Number.isInteger(quantity) || quantity <= 0)) {
       setFormError(t("reservationWorkflow.booking.invalidQuantity"));
-      return;
+      return null;
     }
     const request: ReservationCreateRequest = {
       apartmentId: selectedApartment.apartmentId,
@@ -268,7 +290,14 @@ export default function ReservationCreateScreen() {
         expectedDeparture: contact.expectedDeparture || undefined,
       },
     };
+    return request;
+  };
 
+  const submit = (confirm: boolean) => {
+    const request = buildRequest();
+    if (!request) {
+      return;
+    }
     setFormError("");
     if (!confirm || !reviewedPrice) {
       setAcceptedQuote(undefined);
@@ -291,12 +320,46 @@ export default function ReservationCreateScreen() {
     });
   };
 
+  const offerLabel = () => bookingCatalog.data?.ratePlans.find((plan) => plan.ratePlanId === ratePlanId)?.name;
+
+  const saveOffer = () => {
+    const request = buildRequest();
+    if (!request) {
+      return;
+    }
+    setFormError("");
+    const onSuccess = (offer: ReservationOffer) => {
+      void queryClient.invalidateQueries({ queryKey: reservationSalesQueryKeys.offers });
+      router.replace({ pathname: "/(home)/reservations/offers/[offerId]", params: { offerId: String(offer.offerId) } });
+    };
+    const booking = { ...request, depositDueAt: undefined, expectedTotal: undefined };
+    if (offerId) {
+      addOfferOption.mutate({ offerId, label: offerLabel(), booking }, { onSuccess, onError: handleConflict });
+      return;
+    }
+    const arrivalEnd = new Date(`${checkInDate}T23:59:00`);
+    const threeDays = new Date(Date.now() + 3 * 86_400_000);
+    createOffer.mutate({
+      guestName: contact.holderName.trim(),
+      guestEmail: contact.email?.trim() || undefined,
+      guestPhone: contact.phone?.trim() || undefined,
+      bookingSource: contact.source,
+      validUntil: (threeDays < arrivalEnd ? threeDays : arrivalEnd).toISOString(),
+      options: [{ label: offerLabel(), booking }],
+    }, { onSuccess, onError: handleConflict });
+  };
+
   return (
     <SafeAreaView edges={["bottom"]} style={[styles.screen, { backgroundColor: Colors.screenBackground }]}>
       <KeyboardAvoidingView behavior={Platform.select({ ios: "padding", default: undefined })} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Text style={[styles.title, { color: Colors.textPrimary }]}>{t("reservationWorkflow.create.title")}</Text>
-          <Text style={[styles.subtitle, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.subtitle")}</Text>
+          <Text style={[styles.title, { color: Colors.textPrimary }]}>
+            {offerId ? t("reservationSales.offers.addOptionTitle", { code: existingOffer.data?.offerCode ?? "" })
+              : offerMode ? t("reservationSales.offers.newTitle") : t("reservationWorkflow.create.title")}
+          </Text>
+          <Text style={[styles.subtitle, { color: Colors.textSecondary }]}>
+            {offerMode ? t("reservationSales.offers.createHint") : t("reservationWorkflow.create.subtitle")}
+          </Text>
           <StepIndicator currentStep={step} />
           {formError ? <View style={[styles.errorBox, { borderColor: Colors.error }]}><Icon name="CircleAlert" size={18} color={Colors.error} /><Text style={{ color: Colors.error, flex: 1 }}>{formError}</Text></View> : null}
           {waitlistId && !loadedWaitlistId && waitlist.isPending
@@ -373,7 +436,10 @@ export default function ReservationCreateScreen() {
               onDepositDeadlineChange={setDepositDeadline}
               note={note}
               locale={i18n.language}
-              isSubmitting={createReservation.isPending || quoteReservation.isPending}
+              isSubmitting={createReservation.isPending || quoteReservation.isPending || createOffer.isPending || addOfferOption.isPending}
+              offerMode={offerMode}
+              onSaveOffer={saveOffer}
+              offerActionLabel={offerId ? t("reservationSales.offers.saveAsOption") : t("reservationSales.offers.saveAsOffer")}
               contactFields={<ReservationContactFields value={contact} onChange={setContact} customRate={hasCustomRate} />}
               reviewedPrice={reviewedPrice}
               onNightlyRateChange={setNightlyRate}
@@ -447,7 +513,7 @@ function AvailabilityStep({ apartments, selectedApartmentId, isLoading, isError,
   </View>;
 }
 
-function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, childCount, nightlyRate, ratePlans, selectedRatePlanId, onRatePlanChange, stayPackages, selectedStayPackageId, onStayPackageChange, extraServices, selectedExtraServiceIds, extraQuantities, onExtraQuantityChange, onToggleExtraService, promotionCode, voucherCode, depositRequired, depositDeadline, onDepositDeadlineChange, note, locale, isSubmitting, contactFields, reviewedPrice, onNightlyRateChange, onPromotionCodeChange, onVoucherCodeChange, onDepositRequiredChange, onNoteChange, onBack, onSubmit }: {
+function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, childCount, nightlyRate, ratePlans, selectedRatePlanId, onRatePlanChange, stayPackages, selectedStayPackageId, onStayPackageChange, extraServices, selectedExtraServiceIds, extraQuantities, onExtraQuantityChange, onToggleExtraService, promotionCode, voucherCode, depositRequired, depositDeadline, onDepositDeadlineChange, note, locale, isSubmitting, offerMode, onSaveOffer, offerActionLabel, contactFields, reviewedPrice, onNightlyRateChange, onPromotionCodeChange, onVoucherCodeChange, onDepositRequiredChange, onNoteChange, onBack, onSubmit }: {
   apartment: AvailableApartment; checkInDate: string; checkOutDate: string; adultCount: number; childCount: number; nightlyRate: string;
   ratePlans: RatePlan[]; selectedRatePlanId?: number; onRatePlanChange: (value: number) => void;
   stayPackages: StayPackage[]; selectedStayPackageId?: number; onStayPackageChange: (value?: number) => void;
@@ -455,6 +521,7 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
   extraQuantities: Record<number, string>; onExtraQuantityChange: (id: number, quantity: string) => void;
   depositDeadline?: Date; onDepositDeadlineChange: (date?: Date) => void;
   promotionCode: string; voucherCode: string; depositRequired: string; note: string; locale: string; isSubmitting: boolean;
+  offerMode: boolean; onSaveOffer: () => void; offerActionLabel: string;
   contactFields: React.ReactNode; reviewedPrice?: ReservationPricing;
   onNightlyRateChange: (value: string) => void; onPromotionCodeChange: (value: string) => void; onVoucherCodeChange: (value: string) => void; onDepositRequiredChange: (value: string) => void; onNoteChange: (value: string) => void; onBack: () => void; onSubmit: () => void;
 }) {
@@ -537,10 +604,17 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
     <View style={styles.actionRow}>
       <SecondaryButton label={t("reservationWorkflow.common.back")} onPress={onBack} />
       <View style={styles.actionGrow}>
-        <PrimaryButton label={reviewedPrice ? t("reservationWorkflow.create.create") : t("reservationWorkflow.booking.review")}
-          onPress={onSubmit} loading={isSubmitting} icon={reviewedPrice ? "Save" : "ClipboardCheck"} />
+        {offerMode && reviewedPrice
+          ? <PrimaryButton label={offerActionLabel} onPress={onSaveOffer} loading={isSubmitting} icon="Save" />
+          : <PrimaryButton label={reviewedPrice ? t("reservationWorkflow.create.create") : t("reservationWorkflow.booking.review")}
+            onPress={onSubmit} loading={isSubmitting} icon={reviewedPrice ? "Save" : "ClipboardCheck"} />}
       </View>
     </View>
+    {reviewedPrice ? <Pressable accessibilityRole="button" onPress={offerMode ? onSubmit : onSaveOffer} disabled={isSubmitting}>
+      <Text style={{ color: Colors.primary, fontWeight: "700", textAlign: "center" }}>
+        {offerMode ? t("reservationSales.offers.bookInstead") : t("reservationSales.offers.saveAsOffer")}
+      </Text>
+    </Pressable> : null}
   </View>;
 }
 

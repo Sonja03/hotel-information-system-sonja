@@ -13,6 +13,9 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ReservationPriceBreakdown } from "./ReservationPriceBreakdown";
+import { ReservationCancellationQuote, ReservationEmailSection, ReservationSettlementSection } from "@/src/components/screens/ReservationSalesScreen/ReservationExtras";
+import { reservationExtrasService, reservationSalesQueryKeys } from "@/src/api/services/reservationSalesService";
+import { useQuery } from "@tanstack/react-query";
 import { ReservationStayEditor } from "./ReservationStayEditor";
 
 type StatusAction = "CANCELLED" | "NO_SHOW";
@@ -30,6 +33,11 @@ export default function ReservationWorkflowDetailScreen() {
   const [statusAction, setStatusAction] = useState<StatusAction>();
   const [reason, setReason] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const cancellationQuote = useQuery({
+    queryKey: reservationSalesQueryKeys.cancellationQuote(reservationId ?? 0, statusAction ?? "CANCELLED"),
+    queryFn: () => reservationExtrasService.cancellationQuote(reservationId!, statusAction ?? "CANCELLED"),
+    enabled: reservationId !== null && Boolean(statusAction),
+  });
 
   const refresh = () => {
     void Promise.all([detail.refetch(), pricing.refetch(), history.refetch()]);
@@ -60,7 +68,10 @@ export default function ReservationWorkflowDetailScreen() {
       return;
     }
     updateStatus.mutate(
-      { reservationId, request: { status: statusAction, reason: trimmedReason } },
+      { reservationId, request: {
+        status: statusAction, reason: trimmedReason,
+        ...(cancellationQuote.data ? { expectedPenalty: cancellationQuote.data.penaltyAmount.toFixed(2) } : {}),
+      } },
       {
         onSuccess: () => {
           setStatusAction(undefined);
@@ -115,6 +126,16 @@ export default function ReservationWorkflowDetailScreen() {
             {reservation.contact.specialRequests && <InfoRow label={t("reservationWorkflow.booking.specialRequests")} value={reservation.contact.specialRequests} />}
           </Section>
         )}
+        {reservation.reservationGroupId ? <Section title={t("reservationSales.groups.memberTitle")}>
+          <InfoRow label={t("reservationSales.groups.code")} value={reservation.reservationGroupCode ?? "—"} />
+          <PrimaryButton label={t("reservationSales.groups.openGroup")} icon="Users" onPress={() => router.push({
+            pathname: "/(home)/reservations/groups/[groupId]", params: { groupId: String(reservation.reservationGroupId) },
+          })} />
+        </Section> : null}
+        {reservation.status === "CANCELLED" || reservation.status === "NO_SHOW" || reservation.status === "EXPIRED"
+          ? <ReservationSettlementSection reservationId={reservationId} /> : null}
+        {reservation.status === "PENDING_DEPOSIT" || reservation.status === "CONFIRMED" || reservation.status === "CHECKED_IN"
+          ? <ReservationEmailSection reservationId={reservationId} hasEmail={Boolean(reservation.contact?.email)} /> : null}
         <Section title={t("reservationWorkflow.detail.note")}>
           <Text style={{ color: Colors.textSecondary, lineHeight: 20 }}>{reservation.note || t("reservationWorkflow.detail.noNote")}</Text>
         </Section>
@@ -158,7 +179,8 @@ export default function ReservationWorkflowDetailScreen() {
           {reservation.status === "CONFIRMED" && !canMarkNoShow ? <Text style={[styles.actionHint, { color: Colors.textSecondary }]}>{t("reservationWorkflow.detail.noShowUnavailable")}</Text> : null}
         </Section> : null}
       </ScrollView>
-      <StatusReasonModal status={statusAction} reason={reason} isSubmitting={updateStatus.isPending} onReasonChange={setReason} onCancel={() => { setStatusAction(undefined); setReason(""); }} onSubmit={submitStatus} />
+      <StatusReasonModal status={statusAction} reason={reason} isSubmitting={updateStatus.isPending} onReasonChange={setReason} onCancel={() => { setStatusAction(undefined); setReason(""); }} onSubmit={submitStatus}
+        settlement={<ReservationCancellationQuote quote={cancellationQuote.data} loading={cancellationQuote.isPending} failed={cancellationQuote.isError} />} />
     </SafeAreaView>
   );
 }
@@ -182,7 +204,7 @@ function StatusHistory({ items }: { items: ReservationStatusHistory[] }) {
   return <View style={styles.historyList}>{items.map((item) => <View key={item.reservationStatusHistoryId} style={[styles.historyRow, { borderColor: Colors.divider }]}><ReservationStatusBadge status={item.status} /><Text style={{ color: Colors.textSecondary }}>{formatTimestamp(item.changedAt, i18n.language)}</Text><Text style={{ color: Colors.textSecondary }}>{t("reservationWorkflow.detail.changedBy", { id: item.changedByUserId ?? "—" })}</Text>{item.reason ? <Text style={{ color: Colors.textPrimary }}>{item.reason}</Text> : null}</View>)}</View>;
 }
 
-function StatusReasonModal({ status, reason, isSubmitting, onReasonChange, onCancel, onSubmit }: { status?: StatusAction; reason: string; isSubmitting: boolean; onReasonChange: (value: string) => void; onCancel: () => void; onSubmit: () => void }) {
+function StatusReasonModal({ status, reason, isSubmitting, onReasonChange, onCancel, onSubmit, settlement }: { status?: StatusAction; reason: string; isSubmitting: boolean; onReasonChange: (value: string) => void; onCancel: () => void; onSubmit: () => void; settlement: React.ReactNode }) {
   const { Colors } = useTheme();
   const { t } = useTranslation();
   return (
@@ -192,6 +214,7 @@ function StatusReasonModal({ status, reason, isSubmitting, onReasonChange, onCan
           <Text style={[styles.modalTitle, { color: Colors.textPrimary }]}>
             {status === "CANCELLED" ? t("reservationWorkflow.detail.cancel") : t("reservationWorkflow.detail.noShow")}
           </Text>
+          {settlement}
           <Text style={{ color: Colors.textSecondary }}>{t("reservationWorkflow.detail.reasonPrompt")}</Text>
           <TextInput value={reason} onChangeText={onReasonChange} maxLength={300} multiline autoFocus accessibilityLabel={t("reservationWorkflow.detail.reason")} style={[styles.input, styles.reasonInput, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.screenBackground }]} />
           <Text style={{ color: Colors.textSecondary, fontSize: 12 }}>{reason.length}/300</Text>

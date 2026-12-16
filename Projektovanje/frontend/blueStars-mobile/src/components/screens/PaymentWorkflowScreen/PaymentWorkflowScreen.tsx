@@ -15,6 +15,8 @@ import {
   paymentAmountSign,
 } from "@/src/components/screens/PaymentWorkflowScreen/paymentWorkflowHelpers";
 import { isAxiosError } from "axios";
+import { SplitBillingPanel, usePayers } from "@/src/components/screens/ReservationSalesScreen/SplitBillingPanel";
+import { ReservationPayer } from "@/src/types/types";
 import { useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -51,6 +53,8 @@ export default function PaymentWorkflowScreen() {
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("CASH");
+  const [payerId, setPayerId] = useState<number>();
+  const payers = usePayers(reservationId);
   const [reason, setReason] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -66,6 +70,7 @@ export default function PaymentWorkflowScreen() {
     setReference("");
     setNote("");
     setMethod("CASH");
+    setPayerId(undefined);
     setReason("");
   };
 
@@ -84,7 +89,10 @@ export default function PaymentWorkflowScreen() {
 
   const isAgent = profile?.role === "AGENT";
   const status = reservation.data?.status;
-  const reservationLocked = status === "CANCELLED" || status === "NO_SHOW" || status === "EXPIRED";
+  const closedStay = status === "CANCELLED" || status === "NO_SHOW" || status === "EXPIRED";
+  // A cancelled or no-show reservation stays open only for an unpaid penalty.
+  const reservationLocked = status === "EXPIRED"
+    || (closedStay && (!summary.data || isZeroPaymentAmount(summary.data.outstandingBalance)));
   const canRecord = Boolean(
     isAgent && summary.data && !reservationLocked && summary.data.status !== "PAID" && !isZeroPaymentAmount(summary.data.outstandingBalance)
   );
@@ -124,7 +132,7 @@ export default function PaymentWorkflowScreen() {
           onPress: () => recordPayment.mutate(
             {
               reservationId,
-              request: { amount: normalizedAmount, reference: trimmedReference || null, note: trimmedNote || null, method },
+              request: { amount: normalizedAmount, reference: trimmedReference || null, note: trimmedNote || null, method, payerId: payerId ?? null },
             },
             {
               onSuccess: () => {
@@ -254,6 +262,7 @@ export default function PaymentWorkflowScreen() {
           netPaid={summary.data?.netPaid}
           outstandingBalance={summary.data?.outstandingBalance}
           refundDue={summary.data?.refundDue}
+          penaltyAmount={closedStay ? summary.data?.penaltyAmount : undefined}
           loading={summary.isPending}
           error={summary.isError}
           onRetry={() => void summary.refetch()}
@@ -265,6 +274,8 @@ export default function PaymentWorkflowScreen() {
           {canRecord ? <ActionButton label={t("paymentWorkflow.actions.record")} onPress={() => showForm("record")} /> : null}
           {!profile ? <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.common.loading")}</Text> : null}
         </Section>
+        {status && status !== "EXPIRED" ? <SplitBillingPanel reservationId={reservationId} editable={isAgent}
+          onChanged={() => void summary.refetch()} /> : null}
         <Section title={t("paymentWorkflow.ledger.title")}>
           <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.ledger.hint")}</Text>
           {ledger.isPending ? <ActivityIndicator color={Colors.primary} /> : null}
@@ -291,6 +302,9 @@ export default function PaymentWorkflowScreen() {
         note={note}
         reason={reason}
         method={method}
+        payers={payers.data ?? []}
+        payerId={payerId}
+        onPayerChange={setPayerId}
         errorMessage={errorMessage}
         isSubmitting={isSubmitting}
         onAmountChange={setAmount}
@@ -311,6 +325,7 @@ function PaymentSummaryCard({
   netPaid,
   outstandingBalance,
   refundDue,
+  penaltyAmount,
   loading,
   error,
   onRetry,
@@ -320,6 +335,7 @@ function PaymentSummaryCard({
   netPaid?: string;
   outstandingBalance?: string;
   refundDue?: string;
+  penaltyAmount?: string;
   loading: boolean;
   error: boolean;
   onRetry: () => void;
@@ -335,6 +351,7 @@ function PaymentSummaryCard({
         {refundDue && isPositivePaymentAmount(refundDue)
           ? <SummaryRow label={t("paymentWorkflow.refunds.due")} value={formatPaymentAmount(refundDue, currency, i18n.language)} strong />
           : <View style={styles.summaryStatus}><Text style={[styles.statusBadge, { color: paymentStatusColor(status, Colors) }]}>{t(`paymentWorkflow.status.${status}`)}</Text></View>}
+        {penaltyAmount !== undefined ? <SummaryRow label={t("reservationSales.cancellation.penaltyShort")} value={formatPaymentAmount(penaltyAmount, currency, i18n.language)} /> : null}
         <SummaryRow label={t("paymentWorkflow.summary.totalDue")} value={formatPaymentAmount(totalDue, currency, i18n.language)} />
         <SummaryRow label={t("paymentWorkflow.summary.netPaid")} value={formatPaymentAmount(netPaid, currency, i18n.language)} />
         <SummaryRow label={t("paymentWorkflow.summary.outstanding")} value={formatPaymentAmount(outstandingBalance, currency, i18n.language)} strong />
@@ -368,6 +385,7 @@ function LedgerEntry({ payment, reversed, canManage, onCorrect, onReverse, onRef
       <Text style={{ color: Colors.textSecondary }}>{new Date(payment.recordedAt).toLocaleString(i18n.language)}</Text>
       <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.ledger.agent", { id: payment.recordedByUserId })}</Text>
       {payment.method ? <Text style={{ color: Colors.textSecondary }}>{t(`paymentWorkflow.methods.${payment.method}`)}</Text> : null}
+      {payment.payerName ? <Text style={{ color: Colors.textSecondary }}>{t("reservationSales.payers.paidByName", { name: payment.payerName })}</Text> : null}
       {payment.referencedPaymentId !== null ? <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.ledger.original", { id: payment.referencedPaymentId })}</Text> : null}
       {payment.reference ? <Text style={{ color: Colors.textSecondary }}>{t("paymentWorkflow.ledger.reference", { reference: payment.reference })}</Text> : null}
       {payment.reason ? <Text style={{ color: Colors.textPrimary }}>{payment.reason}</Text> : null}
@@ -389,6 +407,9 @@ function PaymentFormModal({
   note,
   reason,
   method,
+  payers,
+  payerId,
+  onPayerChange,
   errorMessage,
   isSubmitting,
   onAmountChange,
@@ -406,6 +427,9 @@ function PaymentFormModal({
   note: string;
   reason: string;
   method: PaymentMethod;
+  payers: ReservationPayer[];
+  payerId?: number;
+  onPayerChange: (value?: number) => void;
   errorMessage: string;
   isSubmitting: boolean;
   onAmountChange: (value: string) => void;
@@ -443,6 +467,15 @@ function PaymentFormModal({
                     {paymentMethods.map((item) => <ActionButton key={item} label={t(`paymentWorkflow.methods.${item}`)}
                       onPress={() => onMethodChange(item)} variant={method === item ? "primary" : "secondary"} />)}
                   </View>
+                  {payers.length > 1 ? <>
+                    <Text style={[styles.fieldLabel, { color: Colors.textPrimary }]}>{t("reservationSales.payers.paidBy")}</Text>
+                    <View style={styles.entryActions}>
+                      <ActionButton label={t("reservationSales.payers.primaryDefault")} onPress={() => onPayerChange(undefined)}
+                        variant={payerId === undefined ? "primary" : "secondary"} />
+                      {payers.map((payer) => <ActionButton key={payer.payerId} label={payer.name}
+                        onPress={() => onPayerChange(payer.payerId)} variant={payerId === payer.payerId ? "primary" : "secondary"} />)}
+                    </View>
+                  </> : null}
                   <Field label={t("paymentWorkflow.forms.note")} value={note} onChangeText={onNoteChange} maxLength={300} multiline />
                 </>}
             </> : null}

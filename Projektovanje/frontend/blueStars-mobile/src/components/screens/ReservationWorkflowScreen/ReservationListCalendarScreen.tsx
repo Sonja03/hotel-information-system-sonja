@@ -118,8 +118,14 @@ export default function ReservationListCalendarScreen() {
                 </>}
               </Pressable>
             </View>
-            <FilterChip label={t("reservationWorkflow.waitlist.title")} selected={false}
-              onPress={() => router.push("/(home)/reservations/waitlist")} />
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <FilterChip label={t("reservationWorkflow.waitlist.title")} selected={false}
+                onPress={() => router.push("/(home)/reservations/waitlist")} />
+              <FilterChip label={t("reservationSales.offers.title")} selected={false}
+                onPress={() => router.push("/(home)/reservations/offers")} />
+              <FilterChip label={t("reservationSales.groups.title")} selected={false}
+                onPress={() => router.push("/(home)/reservations/groups")} />
+            </View>
 
             <View style={[styles.calendarCard, { backgroundColor: Colors.background, borderColor: Colors.divider }]}>
               <View style={styles.calendarHeading}>
