@@ -203,6 +203,18 @@ Skripta provjerava HTTP datum lokalnog backenda u zoni hotela prije nego što i�
 
 Uz matricu rezervacija seed priprema zadatke u više stanja i budući period van upotrebe. Skup podataka za provjeru menadžerskog API-ja obuhvata i prisustvo, dostupnost, odsustva, stare evidencije troškova i prijave štete. Tokovi za recepciju i radnike opisani su u [kontrolnoj listi mobilne aplikacije](../../IMPLEMENTATION_CHECKLIST.md).
 
+## E-mail gostima (ponude i potvrde)
+
+Backend čuva svaku poslanu ponudu i potvrdu rezervacije zajedno s rezultatom slanja. Način slanja bira se procesnom varijablom:
+
+```powershell
+$env:BLUESTARS_GUEST_MAIL_MODE = 'log'   # podrazumijevano: poruka se samo sačuva, status LOGGED
+# $env:BLUESTARS_GUEST_MAIL_MODE = 'smtp'; $env:SPRING_MAIL_HOST = '127.0.0.1'; $env:SPRING_MAIL_PORT = '1025'
+$env:BLUESTARS_GUEST_MAIL_FROM = 'recepcija@bluestars.local'
+```
+
+U načinu `log` ništa ne napušta računar, pa je pogodan za demo sa sintetičkim adresama. Za stvarno slanje na lokalni testni SMTP server (npr. MailHog ili Mailpit) koristite `smtp`. Integracioni test `B19ReservationOfferWorkflowIntegrationTest` pokreće ugrađeni GreenMail server i provjerava primljenu poruku.
+
 ## Android uređaj
 
 Sa jednim autorizovanim uređajem:

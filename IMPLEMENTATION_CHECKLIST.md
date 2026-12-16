@@ -38,9 +38,11 @@ Ovaj dokument prati samo mobilni dio za **agenta** i **operativnog radnika**. Me
 
 ## Preostali rad na rezervacijama
 
-- [ ] Grupna rezervacija više soba u jednoj transakciji, s grupnim dosjeom i blokom soba.
-- [ ] Čuvanje opcija ponude i slanje ponuda i potvrda gostima.
-- [ ] Pravila obračuna penala za otkazivanje i nedolazak te raspodjela računa na više platilaca.
+- [x] Grupna rezervacija više soba u jednoj transakciji, s grupnim dosjeom i blokom soba. Blok drži sobe do roka (podrazumijevano 48 sati, najkasnije do dana dolaska). Ako jedna soba više nije dostupna, ne nastaje nijedna rezervacija i grupa prelazi u `NEEDS_REVIEW`. Blok se oslobađa ručno ili automatski po isteku roka.
+- [x] Čuvanje ponude s više opcija, rok važenja, nova opcija i pretvaranje prihvaćene opcije u rezervaciju uz ponovnu provjeru cijene i raspoloživosti. Ponuda ne blokira sobu.
+- [x] Slanje ponuda i potvrda rezervacije e-mailom. Svaki pokušaj se čuva sa statusom `SENT`, `FAILED` ili `LOGGED`. Način slanja bira `BLUESTARS_GUEST_MAIL_MODE` (`log`, `smtp`, `ses`).
+- [x] Uslovi otkazivanja kopiraju se na rezervaciju pri kreiranju. Pri otkazu ili nedolasku obračunavaju se penal, iznos koji hotel zadržava, iznos za povrat i dug. Povrat ide kroz knjigu uplata, a dug se može naplatiti i na zatvorenoj rezervaciji, najviše do iznosa penala.
+- [x] Raspodjela računa na više platilaca po stavkama (smještaj, ishrana, paket, dodatne usluge), saldo po platiocu i ukupno. Demo račun traži izmiren saldo svakog platioca i prikazuje raspodjelu na PDF-u.
 
 Kanal prodaje i vanjsku referencu recepcija evidentira ručno. Paketi su stavke ponude s opisom i cijenom.
 
@@ -54,7 +56,9 @@ Kanal prodaje i vanjsku referencu recepcija evidentira ručno. Paketi su stavke 
 - [x] Integracione provjere isteka depozita, oslobađanja vaučera, konverzije liste čekanja, promjene sobe i punog povrata iz više koraka.
 - [x] Integraciona provjera odjave, automatskog zadatka i potvrde čišćenja jednim klikom. Ponovljeni klik ne duplira završetak.
 - [x] Prijava recepcionera i probni predračun u web pregledniku. Dva noćenja, polupansion i vikend paket dali su ukupno 270 BAM uz 50 BAM depozita.
-- [ ] Ručni demo kompletne putanje: kreiranje → depozit → gosti → check-in → check-out → čišćenje.
+- [x] Ručni demo kompletne putanje u web pregledu (8082/8083): kreiranje → potvrda e-mailom → depozit → dva platioca → gosti → check-in → uplate po platiocu → check-out → potvrda čišćenja radnika → demo račun s raspodjelom. Prošli su i ponuda (sačuvaj, pošalji, prihvati), pregled penala pri otkazivanju i grupa od dvije sobe.
+- [x] Integracione provjere grupe (B18), ponuda i e-maila na lokalnom SMTP serveru (B19), penala (B20) i raspodjele računa (B21).
+- [x] Menadžerska grana spojena. Liste, filteri, detalji i unos rezervacije usklađeni su s backendom (odrasli i djeca, tarifa, novi statusi, kontakt, grupa, platioci, obračun otkazivanja).
 
 ## Lokalni web pregled
 
