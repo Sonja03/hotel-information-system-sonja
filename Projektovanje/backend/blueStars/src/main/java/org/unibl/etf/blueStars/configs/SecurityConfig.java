@@ -126,6 +126,12 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/reservations/*/guests/*",
                                 "/api/v1/reservations/*/check-in/claim")
                         .hasRole(UserRole.AGENT.name())
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reservation-offers", "/api/v1/reservation-offers/**")
+                        .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name())
+                        .requestMatchers("/api/v1/reservation-offers", "/api/v1/reservation-offers/**")
+                        .hasRole(UserRole.AGENT.name())
+                        .requestMatchers(HttpMethod.POST, "/api/v1/reservations/*/confirmation-email")
+                        .hasRole(UserRole.AGENT.name())
                         .requestMatchers(HttpMethod.GET, "/api/v1/reservation-groups", "/api/v1/reservation-groups/**")
                         .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name())
                         .requestMatchers("/api/v1/reservation-groups", "/api/v1/reservation-groups/**")

@@ -26,6 +26,7 @@ import org.unibl.etf.blueStars.services.CheckInService;
 import org.unibl.etf.blueStars.services.GuestService;
 import org.unibl.etf.blueStars.services.CheckOutService;
 import org.unibl.etf.blueStars.services.ReservationPricingService;
+import org.unibl.etf.blueStars.services.ReservationEmailService;
 
 import java.net.URI;
 import java.time.LocalDate;
@@ -43,6 +44,7 @@ public class ReservationController {
     private final CheckInService checkInService;
     private final CheckOutService checkOutService;
     private final ReservationPricingService reservationPricingService;
+    private final ReservationEmailService reservationEmailService;
 
     @GetMapping("/availability")
     public PageResponse<AvailableApartmentResponse> findAvailability(
@@ -118,6 +120,16 @@ public class ReservationController {
             Authentication authentication
     ) {
         return checkOutService.checkOut(reservationId, authentication.getName());
+    }
+
+    @PostMapping("/{reservationId}/confirmation-email")
+    public GuestEmailResponse sendConfirmation(@PathVariable Integer reservationId, Authentication authentication) {
+        return reservationEmailService.sendConfirmation(reservationId, authentication.getName());
+    }
+
+    @GetMapping("/{reservationId}/emails")
+    public List<GuestEmailResponse> emails(@PathVariable Integer reservationId) {
+        return reservationEmailService.emails(reservationId);
     }
 
     @GetMapping("/{reservationId}/status-history")
