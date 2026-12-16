@@ -42,6 +42,7 @@ public class PaymentService {
     private final AuditLogService auditLogService;
     private final ReservationPricingService reservationPricingService;
     private final ReservationStatusHistoryRepository reservationStatusHistoryRepository;
+    private final SplitBillingService splitBillingService;
 
     @Transactional(readOnly = true)
     public List<PaymentResponse> findAll(Integer reservationId) {
@@ -74,9 +75,19 @@ public class PaymentService {
         requireOpenDepositDeadline(reservation);
 
         ensureNetWithinObligation(reservation, netPaid(reservationId).add(amount));
+        var payer = splitBillingService.payerForPayment(reservationId, request.payerId());
+        if (payer != null) {
+            var share = splitBillingService.split(reservation).payers().stream()
+                    .filter(item -> payer.getReservationPayerId().equals(item.payerId())).findFirst().orElseThrow();
+            if (amount.compareTo(share.balance()) > 0) {
+                throw new DomainConflictException("The payment exceeds the open balance of " + payer.getName()
+                        + " (" + share.balance().max(ZERO).toPlainString() + ").");
+            }
+        }
 
         Payment payment = new Payment();
         payment.setReservation(reservation);
+        payment.setPayer(payer);
         payment.setType(PaymentType.PAYMENT);
         payment.setMethod(request.method());
         payment.setAmount(amount);
@@ -194,6 +205,7 @@ public class PaymentService {
         payment.setMethod(original.getMethod());
         payment.setAmount(amount);
         payment.setReferencedPayment(original);
+        payment.setPayer(original.getPayer());
         payment.setReason(reason.trim());
         payment.setRecordedBy(requireActor(actorEmail));
         return payment;
@@ -308,7 +320,9 @@ public class PaymentService {
                 payment.getAmount(), payment.getReferencedPayment() == null
                         ? null : payment.getReferencedPayment().getPaymentId(),
                 payment.getReference(), payment.getReason(), payment.getRecordedBy().getUserId(),
-                payment.getRecordedAt(), payment.getMethod());
+                payment.getRecordedAt(), payment.getMethod(),
+                payment.getPayer() == null ? null : payment.getPayer().getReservationPayerId(),
+                payment.getPayer() == null ? null : payment.getPayer().getName());
     }
 
     private static BigDecimal money(BigDecimal value) {

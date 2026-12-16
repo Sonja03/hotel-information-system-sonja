@@ -16,6 +16,8 @@ public record PaymentResponse(
         String reason,
         Integer recordedByUserId,
         Instant recordedAt,
-        PaymentMethod method
+        PaymentMethod method,
+        Integer payerId,
+        String payerName
 ) {
 }

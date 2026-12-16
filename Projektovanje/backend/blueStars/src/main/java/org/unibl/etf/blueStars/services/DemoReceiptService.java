@@ -46,6 +46,9 @@ public class DemoReceiptService {
     private final DemoReceiptPdfService pdfService;
     private final AuditLogService auditLogService;
     private final ReservationPricingService reservationPricingService;
+    private final SplitBillingService splitBillingService;
+    private final org.unibl.etf.blueStars.repositories.ReservationPayerRepository reservationPayerRepository;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     @Transactional
     public GenerationResult generate(Integer reservationId, String actorEmail) {
@@ -65,6 +68,14 @@ public class DemoReceiptService {
         if (PaymentService.deriveStatus(netPaid, totalDue) != PaymentStatus.PAID) {
             throw new DomainConflictException("A demo receipt requires a fully paid reservation.");
         }
+        var split = splitBillingService.split(reservation);
+        if (!split.settled()) {
+            String open = split.payers().stream().filter(payer -> payer.balance().signum() != 0)
+                    .map(payer -> payer.name() + " " + payer.balance().toPlainString())
+                    .collect(java.util.stream.Collectors.joining(", "));
+            throw new DomainConflictException("Every payer must settle their own share first: " + open + ".");
+        }
+        java.util.List<org.unibl.etf.blueStars.models.responses.ReceiptPayerLine> payerLines = payerLines(split);
 
         HotelProfile hotel = hotelProfileRepository.findById(HotelProfile.SINGLETON_ID)
                 .orElseThrow(() -> new EntityNotFoundException("Hotel profile not found."));
@@ -92,7 +103,8 @@ public class DemoReceiptService {
         receipt.setTotalAmount(totalDue);
         receipt.setVatAmount(ZERO);
         receipt.setCurrency("BAM");
-        byte[] pdf = pdfService.generate(receipt);
+        receipt.setPayerSplit(payerLines.isEmpty() ? null : writeLines(payerLines));
+        byte[] pdf = pdfService.generate(receipt, payerLines);
         receipt.setPdfContent(pdf);
         receipt.setPdfSha256(sha256(pdf));
         demoReceiptRepository.saveAndFlush(receipt);
@@ -131,7 +143,50 @@ public class DemoReceiptService {
         return actor;
     }
 
-    private static DemoReceiptResponse toResponse(DemoReceipt receipt) {
+    private java.util.List<org.unibl.etf.blueStars.models.responses.ReceiptPayerLine> payerLines(
+            org.unibl.etf.blueStars.models.responses.BillSplitResponse split) {
+        if (split.payers().size() < 2) {
+            return java.util.List.of();
+        }
+        java.util.Map<Integer, String> taxIds = new java.util.HashMap<>();
+        reservationPayerRepository.findByReservationReservationIdOrderByReservationPayerIdAsc(split.reservationId())
+                .forEach(payer -> taxIds.put(payer.getReservationPayerId(), payer.getTaxId()));
+        return split.payers().stream().map(payer -> new org.unibl.etf.blueStars.models.responses.ReceiptPayerLine(
+                payer.name(), taxIds.get(payer.payerId()),
+                payer.categories().stream().map(DemoReceiptService::chargeLabel).toList(), payer.due(), payer.paid()))
+                .toList();
+    }
+
+    static String chargeLabel(org.unibl.etf.blueStars.models.enums.ChargeCategory category) {
+        return switch (category) {
+            case ACCOMMODATION -> "Smještaj";
+            case BOARD -> "Ishrana";
+            case PACKAGE -> "Paket";
+            case EXTRAS -> "Dodatne usluge";
+        };
+    }
+
+    private String writeLines(java.util.List<org.unibl.etf.blueStars.models.responses.ReceiptPayerLine> lines) {
+        try {
+            return objectMapper.writeValueAsString(lines);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw new IllegalStateException("Payer split could not be stored.", ex);
+        }
+    }
+
+    private java.util.List<org.unibl.etf.blueStars.models.responses.ReceiptPayerLine> readLines(String json) {
+        if (json == null) {
+            return java.util.List.of();
+        }
+        try {
+            return java.util.List.of(objectMapper.readValue(json,
+                    org.unibl.etf.blueStars.models.responses.ReceiptPayerLine[].class));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw new IllegalStateException("Stored payer split could not be read.", ex);
+        }
+    }
+
+    private DemoReceiptResponse toResponse(DemoReceipt receipt) {
         Integer reservationId = receipt.getReservation().getReservationId();
         return new DemoReceiptResponse(receipt.getDemoReceiptId(), reservationId, receipt.getReceiptNumber(),
                 receipt.getIssuedAt(), receipt.getIssuedBy().getUserId(), receipt.getHotelName(),
@@ -139,7 +194,7 @@ public class DemoReceiptService {
                 receipt.getPrimaryGuestName(), receipt.getCheckInDate(), receipt.getCheckOutDate(),
                 receipt.getNights(), receipt.getNightlyRate(), receipt.getTotalAmount(), receipt.getVatAmount(),
                 receipt.getCurrency(), receipt.getPdfSha256(),
-                "/api/v1/reservations/" + reservationId + "/demo-receipt/pdf");
+                "/api/v1/reservations/" + reservationId + "/demo-receipt/pdf", readLines(receipt.getPayerSplit()));
     }
 
     private static String receiptNumber(Long sequence, Instant issuedAt) {

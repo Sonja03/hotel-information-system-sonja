@@ -23,6 +23,7 @@ public record DemoReceiptResponse(
         BigDecimal vatAmount,
         String currency,
         String pdfSha256,
-        String pdfDownloadPath
+        String pdfDownloadPath,
+        java.util.List<ReceiptPayerLine> payers
 ) {
 }

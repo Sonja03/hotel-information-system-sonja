@@ -29,6 +29,10 @@ public class DemoReceiptPdfService {
     private Resource fontResource;
 
     public byte[] generate(DemoReceipt receipt) {
+        return generate(receipt, java.util.List.of());
+    }
+
+    public byte[] generate(DemoReceipt receipt, java.util.List<org.unibl.etf.blueStars.models.responses.ReceiptPayerLine> payers) {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream();
              PdfWriter writer = new PdfWriter(output);
              PdfDocument pdf = new PdfDocument(writer);
@@ -60,6 +64,15 @@ public class DemoReceiptPdfService {
             add(document, "PDV", money(receipt.getVatAmount(), receipt.getCurrency()));
             document.add(new Paragraph("UKUPNO: " + money(receipt.getTotalAmount(), receipt.getCurrency()))
                     .setFontSize(15).setTextAlignment(TextAlignment.RIGHT));
+            if (!payers.isEmpty()) {
+                document.add(new Paragraph("Raspodjela po platiocima").setFontSize(13));
+                for (var payer : payers) {
+                    String name = payer.taxId() == null ? payer.name() : payer.name() + " (" + payer.taxId() + ")";
+                    document.add(new Paragraph(name + ": " + String.join(", ", payer.charges()) + " – "
+                            + money(payer.amount(), receipt.getCurrency()) + ", plaćeno "
+                            + money(payer.paid(), receipt.getCurrency())));
+                }
+            }
             document.add(new Paragraph("Izdao/la: " + receipt.getIssuedBy().getName() + " "
                     + receipt.getIssuedBy().getSurname()));
             document.add(new Paragraph("Ovaj dokument služi isključivo za demonstraciju sistema i nije fiskalni račun.")

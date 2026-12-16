@@ -39,6 +39,11 @@ public class Payment {
     @JoinColumn(name = "\"ReferencedPaymentId\"")
     private Payment referencedPayment;
 
+    /** Payer the money came from or went back to; empty means the primary payer. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "\"ReservationPayerId\"")
+    private ReservationPayer payer;
+
     @Column(name = "\"Reference\"", length = 100)
     private String reference;
 

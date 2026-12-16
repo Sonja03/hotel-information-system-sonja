@@ -83,6 +83,10 @@ public class DemoReceipt {
     @Column(name = "\"PdfContent\"", nullable = false, columnDefinition = "bytea")
     private byte[] pdfContent;
 
+    /** Payer split at issue time as JSON; empty for a single payer. */
+    @Column(name = "\"PayerSplit\"", columnDefinition = "text")
+    private String payerSplit;
+
     @Column(name = "\"PdfSha256\"", nullable = false, length = 64)
     private String pdfSha256;
 }
