@@ -941,6 +941,11 @@
       "room": "Room",
       "acceptedOption": "The guest accepted this option.",
       "arrivalPassed": "The arrival date of this option has passed. Add a new option with new dates.",
+      "allArrivalsPassed": "The dates of all options have passed. The offer can no longer be extended or accepted; create a new offer.",
+      "closeReasons": {
+        "validity": "The offer validity date passed.",
+        "arrival": "The dates of all options have passed."
+      },
       "showPrice": "Show price breakdown",
       "hidePrice": "Hide price breakdown",
       "accept": "Accept and book",

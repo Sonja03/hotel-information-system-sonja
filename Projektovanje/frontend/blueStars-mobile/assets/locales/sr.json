@@ -941,6 +941,11 @@
       "room": "Soba",
       "acceptedOption": "Gost je prihvatio ovu opciju.",
       "arrivalPassed": "Datum dolaska ove opcije je prošao. Dodajte novu opciju s novim terminom.",
+      "allArrivalsPassed": "Termini svih opcija su prošli. Ponudu više nije moguće produžiti ni prihvatiti; napravite novu ponudu.",
+      "closeReasons": {
+        "validity": "Rok važenja ponude je istekao.",
+        "arrival": "Termini svih opcija su prošli."
+      },
       "showPrice": "Prikaži obračun",
       "hidePrice": "Sakrij obračun",
       "accept": "Prihvati i rezerviši",

@@ -102,7 +102,14 @@ export default function ReservationOfferDetailScreen() {
   }
   const data = offer.data;
   const open = (data.status === "DRAFT" || data.status === "SENT") && !data.lapsed;
-  const canReopen = data.status === "EXPIRED" || (data.lapsed && data.status !== "ACCEPTED" && data.status !== "DECLINED");
+  const allArrivalsPassed = data.options.every((option) => option.arrivalPassed);
+  // A new validity date only helps while at least one option can still start.
+  const canReopen = !allArrivalsPassed
+    && (data.status === "EXPIRED" || (data.lapsed && data.status !== "ACCEPTED" && data.status !== "DECLINED"));
+  const closeReasonKeys: Record<string, string> = {
+    "Offer validity date passed.": "reservationSales.offers.closeReasons.validity",
+    "The arrival dates of all options have passed.": "reservationSales.offers.closeReasons.arrival",
+  };
   const currency = t("reservationWorkflow.common.currency");
   const first = data.options[0];
   const latestValidity = first ? new Date(`${first.checkInDate}T23:59:00`) : undefined;
@@ -123,7 +130,10 @@ export default function ReservationOfferDetailScreen() {
       {data.guestPhone ? <SalesRow label={t("reservationWorkflow.booking.phone")} value={data.guestPhone} /> : null}
       <SalesRow label={t("reservationWorkflow.booking.source")} value={t(`reservationWorkflow.booking.sources.${data.bookingSource}`)} />
       {data.note ? <Text style={{ color: Colors.textSecondary }}>{data.note}</Text> : null}
-      {data.closeReason ? <Text style={{ color: Colors.textSecondary }}>{data.closeReason}</Text> : null}
+      {data.closeReason ? <Text style={{ color: Colors.textSecondary }}>
+        {closeReasonKeys[data.closeReason] ? t(closeReasonKeys[data.closeReason]) : data.closeReason}
+      </Text> : null}
+      {allArrivalsPassed && data.status !== "ACCEPTED" ? <SalesMessage tone="error" text={t("reservationSales.offers.allArrivalsPassed")} /> : null}
       <Text style={{ color: Colors.textSecondary, fontSize: 13 }}>{t("reservationSales.offers.noHoldHint")}</Text>
     </SalesSection>
     {data.reservationId ? <SalesSection title={t("reservationSales.offers.accepted")}>
