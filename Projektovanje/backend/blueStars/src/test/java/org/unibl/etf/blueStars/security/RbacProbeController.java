@@ -320,4 +320,14 @@ class RbacProbeController {
     ResponseEntity<Void> attachApartmentDamage() {
         return ResponseEntity.ok().build();
     }
+
+    @GetMapping("/api/v1/catalog/promotions")
+    public String catalogRead() {
+        return "ok";
+    }
+
+    @PutMapping("/api/v1/catalog/vouchers/{id}")
+    public String catalogWrite() {
+        return "ok";
+    }
 }

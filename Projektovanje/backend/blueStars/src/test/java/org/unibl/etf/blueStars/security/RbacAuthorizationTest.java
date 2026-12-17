@@ -408,6 +408,20 @@ class RbacAuthorizationTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void onlyManagerCanReadOrEditCatalogAdministration() throws Exception {
+        mockMvc.perform(get("/api/v1/catalog/promotions").with(role(UserRole.MANAGER)))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/catalog/vouchers/1").with(role(UserRole.MANAGER)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/catalog/promotions").with(role(UserRole.AGENT)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/catalog/vouchers/1").with(role(UserRole.AGENT)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/catalog/vouchers/1").with(role(UserRole.OPERATIONAL_WORKER)))
+                .andExpect(status().isForbidden());
+    }
+
     private static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.UserRequestPostProcessor role(
             UserRole role
     ) {
