@@ -1,6 +1,6 @@
 # Presentation catalogs and apartment photographs
 
-Both `tools/local-demo/Seed-DemoData.ps1` and `tools/remote-demo/Seed-DemoData.ps1` use these shared definitions. They create three apartment types, eight apartments with stable identifiers A101–C303, and eight Serbian expense categories. A recognized legacy `Demo ...` catalog record is renamed through its authenticated public API without replacing its ID, so reservations, expenses and audit references remain intact.
+Both `tools/local-demo/Seed-DemoData.ps1` and `tools/remote-demo/Seed-DemoData.ps1` use these shared definitions. They create three apartment types, eight apartments with stable identifiers A101–C303,. Hotel expense categories are outside the agreed scope and are no longer seeded. A recognized legacy `Demo ...` catalog record is renamed through its authenticated public API without replacing its ID, so reservations and audit references remain intact.
 
 Before changing catalogs, the seed validates every recognized existing definition and the hotel profile. Inactive, edited, duplicate, or ambiguous legacy/canonical identities stop the seed. Unrelated records are retained. A canonical record must match the expected definition on subsequent runs; the seed does not overwrite later user edits. The Railway database is never reset and no business-table SQL is used.
 

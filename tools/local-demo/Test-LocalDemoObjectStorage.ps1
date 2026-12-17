@@ -118,7 +118,6 @@ function New-LocalDemoSmokeFile {
 
 $pictureFile = $null
 $taskFile = $null
-$damageFile = $null
 try {
     $configuration = Get-LocalDemoObjectStorageConfiguration -BucketName (Get-LocalDemoValue -Value $null -EnvironmentName 'BLUESTARS_AWS_BUCKET' -Label 'BLUESTARS_AWS_BUCKET')
     $ApiBaseUrl = Resolve-LocalDemoApiBaseUrl $ApiBaseUrl
@@ -134,24 +133,10 @@ try {
     $task = $tasks | Select-Object -First 1
     if ($null -eq $task) { throw 'No seeded task is available for the object-storage smoke.' }
 
-    $damage = $null
-    $damageApartment = $null
-    foreach ($candidateApartment in $apartments) {
-        $candidateDamage = Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path "/apartments/$($candidateApartment.apartmentId)/damages" -Token $token | Select-Object -First 1
-        if ($null -ne $candidateDamage) {
-            $damage = $candidateDamage
-            $damageApartment = $candidateApartment
-            break
-        }
-    }
-    if ($null -eq $damage) { throw 'No seeded damage is available for the object-storage smoke.' }
-
     $pictureBytes = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
     $taskBytes = [Text.Encoding]::UTF8.GetBytes("local-demo-task-$([Guid]::NewGuid().ToString('N'))")
-    $damageBytes = [Text.Encoding]::UTF8.GetBytes("local-demo-damage-$([Guid]::NewGuid().ToString('N'))")
     $pictureFile = New-LocalDemoSmokeFile -Name 'bluestars-apartment-picture.png' -Bytes $pictureBytes
     $taskFile = New-LocalDemoSmokeFile -Name 'bluestars-task-attachment.txt' -Bytes $taskBytes
-    $damageFile = New-LocalDemoSmokeFile -Name 'bluestars-damage-attachment.txt' -Bytes $damageBytes
 
     $picture = Invoke-LocalDemoMultipartUpload -Uri (Get-LocalDemoApiUri -ApiBaseUrl $ApiBaseUrl -Path "/apartments/$($apartment.apartmentId)/pictures") -Token $token -FilePath $pictureFile -PartName 'picture' -ContentType 'image/png'
     [void](Assert-LocalDemoUploadedObject -Response $picture -Expected $pictureBytes -Resource 'apartment picture' -SecretAccessKey $configuration.SecretAccessKey)
@@ -168,18 +153,12 @@ try {
     [void](Assert-LocalDemoUploadedObject -Response $listedTaskAttachment -Expected $taskBytes -Resource 'task attachment listing' -SecretAccessKey $configuration.SecretAccessKey)
     Write-Host 'PASS: task attachment upload and download succeeded.'
 
-    $damageUpload = Invoke-LocalDemoMultipartUpload -Uri (Get-LocalDemoApiUri -ApiBaseUrl $ApiBaseUrl -Path "/apartments/$($damageApartment.apartmentId)/damages/$($damage.damageId)/attachments") -Token $token -FilePath $damageFile -PartName 'file' -ContentType 'text/plain'
-    [void](Assert-LocalDemoUploadedObject -Response $damageUpload -Expected $damageBytes -Resource 'damage attachment' -SecretAccessKey $configuration.SecretAccessKey)
-    $listedDamageAttachment = @((Invoke-LocalDemoApi -Method GET -ApiBaseUrl $ApiBaseUrl -Path "/apartments/$($damageApartment.apartmentId)/damages/$($damage.damageId)/attachments" -Token $token) | Where-Object { $_.damageAttachmentId -eq $damageUpload.damageAttachmentId }) | Select-Object -First 1
-    if ($null -eq $listedDamageAttachment) { throw 'Damage attachment was not returned by the damage attachment endpoint after upload.' }
-    [void](Assert-LocalDemoUploadedObject -Response $listedDamageAttachment -Expected $damageBytes -Resource 'damage attachment listing' -SecretAccessKey $configuration.SecretAccessKey)
-    Write-Host 'PASS: damage attachment upload and download succeeded.'
     Write-Host 'PASS: all presigned URLs used http://127.0.0.1:9000 and no raw secret credential was exposed.'
 } catch {
     Write-Error "FAIL: object-storage smoke - $($_.Exception.Message)"
     exit 1
 } finally {
-    foreach ($file in @($pictureFile, $taskFile, $damageFile)) {
+    foreach ($file in @($pictureFile, $taskFile)) {
         if ($file) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
     }
 }

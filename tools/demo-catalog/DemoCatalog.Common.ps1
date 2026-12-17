@@ -9,19 +9,6 @@ function Get-DemoTypeDefinitions {
     )
 }
 
-function Get-DemoCategoryDefinitions {
-    return @(
-        @{ name='Sredstva za čišćenje'; description='Sredstva za higijenu i čišćenje hotelskih prostora.'; legacyName='Demo Cleaning Supplies'; legacyDescription='Consumable supplies for local demo analytics.' },
-        @{ name='Komunalni troškovi'; description='Električna energija, voda, grijanje i komunalne usluge.'; legacyName='Demo Utilities'; legacyDescription='Utility category for local demo analytics.' },
-        @{ name='Održavanje i popravke'; description='Servisi, popravke i održavanje hotelske opreme.'; legacyName='Demo Maintenance'; legacyDescription='Maintenance category for local demo analytics.' },
-        @{ name='Vešeraj i posteljina'; description='Pranje, peglanje i nabavka posteljine i peškira.'; legacyName='Demo Laundry'; legacyDescription='Laundry category for local demo analytics.' },
-        @{ name='Potrošni materijal i oprema'; description='Potrošni materijal i sitna hotelska oprema.' },
-        @{ name='Administrativni troškovi'; description='Kancelarijski materijal i administrativne usluge.' },
-        @{ name='Pretplate i vanjske usluge'; description='Softverske pretplate i usluge vanjskih saradnika.' },
-        @{ name='Ostalo'; description='Ostali operativni troškovi hotela.' }
-    )
-}
-
 function Get-DemoApartmentDefinitions {
     param([Parameter(Mandatory)][hashtable]$TypeIds)
     foreach ($name in @('A101','A102','B201','B202','B203','C301','C302','C303')) {
@@ -66,7 +53,6 @@ function Ensure-DemoCatalogItem {
     $existing = $matches[0]
     $legacy = Assert-DemoCatalogDefinition -Existing $existing -Definition $Definition
     if ($legacy) {
-        if ($Path -eq '/expense-categories') { $body.active = $true }
         $result = Invoke-LocalDemoApi -Method PUT -ApiBaseUrl $ApiBaseUrl -Path "$Path/$($existing.$IdProperty)" -Token $Token -Body $body
         Write-LocalDemoStatus -Status 'updated' -Resource "catalog item $($Definition.name)"
         return $result
@@ -76,7 +62,7 @@ function Ensure-DemoCatalogItem {
 }
 
 function Assert-DemoCatalogs {
-    param([Parameter(Mandatory)]$Types, [Parameter(Mandatory)]$Apartments, [Parameter(Mandatory)]$Categories)
+    param([Parameter(Mandatory)]$Types, [Parameter(Mandatory)]$Apartments)
     $typeIds = @{}
     foreach ($definition in @(Get-DemoTypeDefinitions)) {
         $matches = @($Types | Where-Object name -ceq $definition.name)
@@ -89,21 +75,16 @@ function Assert-DemoCatalogs {
         if ($matches.Count -ne 1) { throw "Expected exactly one apartment $($definition.name)." }
         [void](Assert-DemoCatalogDefinition $matches[0] $definition)
     }
-    foreach ($definition in @(Get-DemoCategoryDefinitions)) {
-        $matches = @($Categories | Where-Object name -ceq $definition.name)
-        if ($matches.Count -ne 1) { throw "Expected exactly one expense category $($definition.name)." }
-        [void](Assert-DemoCatalogDefinition $matches[0] $definition)
-    }
-    $legacyNames = @((Get-DemoTypeDefinitions).legacyName) + @((Get-DemoCategoryDefinitions | Where-Object { $_.ContainsKey('legacyName') }).legacyName) + @('Demo A101','Demo A102','Demo B201','Demo B202','Demo B203','Demo C301','Demo C302','Demo C303')
-    if (@(@($Types)+@($Apartments)+@($Categories) | Where-Object { $_.name -in $legacyNames }).Count -gt 0) { throw 'Legacy demo catalog names remain.' }
+    $legacyNames = @((Get-DemoTypeDefinitions).legacyName) + @('Demo A101','Demo A102','Demo B201','Demo B202','Demo B203','Demo C301','Demo C302','Demo C303')
+    if (@(@($Types)+@($Apartments) | Where-Object { $_.name -in $legacyNames }).Count -gt 0) { throw 'Legacy demo catalog names remain.' }
 }
 
 function Assert-DemoCatalogPlan {
     param([Parameter(Mandatory)][string]$Token)
     $typeIds = @{}
     foreach ($group in @(
-        @{ path='/apartment-types'; definitions=@(Get-DemoTypeDefinitions) },
-        @{ path='/expense-categories'; definitions=@(Get-DemoCategoryDefinitions) }
+        # Expense categories are outside the agreed scope and have no API any more.
+        @{ path='/apartment-types'; definitions=@(Get-DemoTypeDefinitions) }
     )) {
         $rows = @(Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path $group.path -Token $Token)
         foreach ($definition in $group.definitions) {
@@ -136,11 +117,6 @@ function Ensure-DemoApartmentType {
 function Ensure-DemoApartment {
     param([Parameter(Mandatory)][hashtable]$Definition, [Parameter(Mandatory)][string]$Token)
     return Ensure-DemoCatalogItem $Definition '/apartments' 'apartmentId' $Token
-}
-
-function Ensure-DemoExpenseCategory {
-    param([Parameter(Mandatory)][hashtable]$Definition, [Parameter(Mandatory)][string]$Token)
-    return Ensure-DemoCatalogItem $Definition '/expense-categories' 'expenseCategoryId' $Token
 }
 
 function Get-DemoHotelProfileDefinition {

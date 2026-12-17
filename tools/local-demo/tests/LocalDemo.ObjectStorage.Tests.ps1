@@ -172,7 +172,7 @@ try {
     if ($stopSource -notmatch 'CleanupData' -or $stopSource -notmatch 'Clear-LocalDemoObjectStorageData') { throw 'Storage stop does not require explicit guarded cleanup.' }
     if ($adbSource -notmatch 'IncludeObjectStorage' -or $adbSource -notmatch 'tcp:9000') { throw 'ADB helper does not implement the object-storage reverse rule.' }
     if ($adbSource -notmatch 'DeviceSerial' -or $adbSource -notmatch 'unauthorized' -or $adbSource -notmatch 'offline') { throw 'ADB helper lost device selection safety checks.' }
-    foreach ($path in @('/apartments/', '/pictures', '/tasks/', '/damages/')) { if ($smokeSource -notmatch [regex]::Escape($path)) { throw "Object-storage smoke does not cover $path." } }
+    foreach ($path in @('/apartments/', '/pictures', '/tasks/')) { if ($smokeSource -notmatch [regex]::Escape($path)) { throw "Object-storage smoke does not cover $path." } }
     foreach ($mime in @('image/png', 'text/plain')) { if ($smokeSource -notmatch [regex]::Escape($mime)) { throw "Object-storage smoke does not use $mime." } }
     if ($smokeSource -notmatch 'SKIPPED: object storage is not completely configured' -or $smokeSource -notmatch 'finally') { throw 'Object-storage smoke lacks skip or temporary-file cleanup handling.' }
     if ($smokeSource -match '(?i)Write-(Host|Output|Error).*\$(?:DemoPassword|token|SecretAccessKey|AccessKeyId)') { throw 'Object-storage smoke could print a credential.' }

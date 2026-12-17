@@ -97,7 +97,6 @@ try {
     foreach ($apartment in @(Get-DemoApartmentDefinitions $typeIds)) {
         $savedApartments += Ensure-DemoApartment -Definition $apartment -Token $token
     }
-    foreach ($category in @(Get-DemoCategoryDefinitions)) { [void](Ensure-DemoExpenseCategory -Definition $category -Token $token) }
     foreach ($apartment in $savedApartments) { Confirm-DemoApartmentPictures -Apartment $apartment -Sources $sources -Token $token -UploadMissing }
     foreach ($apartment in $savedApartments) { Confirm-DemoApartmentPictures -Apartment $apartment -Sources $sources -Token $token }
 

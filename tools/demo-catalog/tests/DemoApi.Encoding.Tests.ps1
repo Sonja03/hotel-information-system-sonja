@@ -14,15 +14,15 @@ function Invoke-WebRequest {
 foreach ($name in @('local-demo\LocalDemo.Common.ps1','remote-demo\RemoteDemo.Common.ps1')) {
     $script:responseBytes = $null
     . (Join-Path $PSScriptRoot "..\..\$name")
-    $text = 'Sredstva za čišćenje i Vešeraj i posteljina'
+    $text = 'Porodični apartman — čišćenje, šećer, đak i žuta'
     $script:responseJson = @{name=$text} | ConvertTo-Json -Compress
-    $result = Invoke-LocalDemoApi -Method POST -ApiBaseUrl 'http://localhost:8080/api/v1' -Path '/expense-categories' -Token 'private-test-value' -Body @{name=$text}
+    $result = Invoke-LocalDemoApi -Method POST -ApiBaseUrl 'http://localhost:8080/api/v1' -Path '/apartment-types' -Token 'private-test-value' -Body @{name=$text}
     if ($script:capturedType -ne 'application/json; charset=utf-8' -or $script:capturedBody -isnot [byte[]]) { throw "Explicit UTF-8 JSON transport missing in $name." }
     $decoded = [Text.Encoding]::UTF8.GetString($script:capturedBody) | ConvertFrom-Json
     if ($decoded.name -cne $text) { throw "Unicode catalog text was altered in $name." }
     if ($result.name -cne $text) { throw "UTF-8 JSON response without a charset was decoded incorrectly in $name." }
     $script:responseJson = '[{"name":"' + $text + '"}]'
-    $rows = @(Invoke-LocalDemoApi -Method GET -ApiBaseUrl 'http://localhost:8080/api/v1' -Path '/expense-categories' -Token 'private-test-value')
+    $rows = @(Invoke-LocalDemoApi -Method GET -ApiBaseUrl 'http://localhost:8080/api/v1' -Path '/apartment-types' -Token 'private-test-value')
     if ($rows.Count -ne 1 -or $rows[0].name -cne $text) { throw "Unicode collection response was altered in $name." }
     $script:responseJson = ''
     $empty = Invoke-LocalDemoApi -Method DELETE -ApiBaseUrl 'http://localhost:8080/api/v1' -Path '/example' -Token 'private-test-value'

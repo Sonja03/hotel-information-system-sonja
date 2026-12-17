@@ -13,7 +13,7 @@ function Invoke-LocalDemoApi {
     param([string]$Method,[string]$ApiBaseUrl,[string]$Path,[string]$Token,[hashtable]$Body)
     if ($Method -eq 'GET' -and $Path -like '/apartments/*') { return [pscustomobject]@{ pictures=@($script:pictures) } }
     $script:writes++
-    $values = @{ apartmentTypeId=41; apartmentId=51; expenseCategoryId=61; active=$true }
+    $values = @{ apartmentTypeId=41; apartmentId=51; active=$true }
     foreach ($key in $Body.Keys) { $values[$key] = $Body[$key] }
     $row = [pscustomobject]$values
     if ($Body.ContainsKey('apartmentTypeId')) { $row | Add-Member type ([pscustomobject]@{apartmentTypeId=$Body.apartmentTypeId}) }
@@ -52,7 +52,7 @@ $saved=Ensure-DemoApartment $apartment 'private-test-value'
 Require ($saved.apartmentId -eq 51 -and $script:writes -eq 1 -and $saved.name -ceq 'A101') 'Apartment migration failed to preserve identity.'
 
 Require (@(Get-DemoTypeDefinitions).Count -eq 3) 'Expected three final apartment types.'
-Require (@(Get-DemoCategoryDefinitions).Count -eq 8) 'Expected eight final expense categories.'
+Require ($null -eq (Get-Command Get-DemoCategoryDefinitions -ErrorAction SilentlyContinue)) 'Expense categories are outside the agreed scope.'
 $sources = Get-DemoSourceMedia
 Require ($sources.Count -eq 5) 'Expected five valid optimized source photos.'
 Require (@(Get-DemoApartmentMedia 'C301').Count -eq 3) 'C301 gallery must have three images.'
@@ -98,23 +98,21 @@ function New-CatalogRow([hashtable]$Definition, [int]$Id) {
     $body.active=$true
     $body.apartmentTypeId=$Id
     $body.apartmentId=$Id
-    $body.expenseCategoryId=$Id
     if ($Definition.ContainsKey('apartmentTypeId')) { $body.type=[pscustomobject]@{apartmentTypeId=$Definition.apartmentTypeId} }
     return [pscustomobject]$body
 }
-$types=@(); $categories=@(); $apartments=@(); $typeIds=@{}; $nextId=0
+$types=@(); $apartments=@(); $typeIds=@{}; $nextId=0
 foreach($definition in @(Get-DemoTypeDefinitions)) { $nextId++; $types+=New-CatalogRow $definition $nextId; $typeIds[$definition.name]=$nextId }
-foreach($definition in @(Get-DemoCategoryDefinitions)) { $nextId++; $categories+=New-CatalogRow $definition $nextId }
 foreach($definition in @(Get-DemoApartmentDefinitions $typeIds)) { $nextId++; $apartments+=New-CatalogRow $definition $nextId }
-Assert-DemoCatalogs -Types $types -Apartments $apartments -Categories $categories
-$script:groups=@{'/apartment-types'=$types;'/expense-categories'=$categories;'/apartments'=$apartments}
+Assert-DemoCatalogs -Types $types -Apartments $apartments
+$script:groups=@{'/apartment-types'=$types;'/apartments'=$apartments}
 function Get-LocalDemoPagedContent { param($ApiBaseUrl,$Path,$Token); return $script:groups[$Path] }
 Assert-DemoCatalogPlan -Token 'private-test-value'
 $before=$script:writes
 $types[0].capacity=9
 Reject { Assert-DemoCatalogPlan -Token 'private-test-value' } 'Preflight accepted an incompatible catalog.'
 Require ($before -eq $script:writes) 'Preflight wrote data before rejecting a conflict.'
-$script:groups=@{'/apartment-types'=@();'/expense-categories'=@();'/apartments'=@()}
+$script:groups=@{'/apartment-types'=@();'/apartments'=@()}
 Assert-DemoCatalogPlan -Token 'private-test-value'
 
 $profile=[pscustomobject](Get-DemoHotelProfileDefinition)
@@ -127,5 +125,11 @@ foreach($file in @(Get-ChildItem -LiteralPath $root -Filter '*.ps1' -File -Recur
     $tokens=$null; $errors=$null
     [void][Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors)
     Require ($errors.Count -eq 0) "Parser errors in $($file.Name)."
+}
+# Hotel expenses and damages are outside the agreed scope; their API paths are closed, so no demo script may call them.
+$toolsRoot = (Resolve-Path (Join-Path $root '..')).Path
+foreach($file in @(Get-ChildItem -LiteralPath $toolsRoot -Filter '*.ps1' -File -Recurse | Where-Object { $_.Directory.Name -ne 'tests' })) {
+    $source = Get-Content -Raw -LiteralPath $file.FullName
+    Require ($source -notmatch "/expenses|/expense-categories|/damages") "$($file.Name) still calls a removed expense or damage API."
 }
 Write-Host 'PASS: canonical catalogs, safe identity-preserving migration, conflict rejection, source hashes, private URL guards, media idempotency and lost-response recovery.'

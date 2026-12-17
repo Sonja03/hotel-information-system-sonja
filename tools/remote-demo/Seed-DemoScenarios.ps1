@@ -259,23 +259,6 @@ function Ensure-TaskState([object]$Task, [string]$State, [string]$WorkerToken, [
     throw "Task $($Task.taskId) cannot safely reach $State from $($current.status)."
 }
 
-function Ensure-Expense([hashtable]$Definition, [string]$Token) {
-    $matches = @(Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path '/expenses' -Token $managerToken | Where-Object { $_.name -eq $Definition.name })
-    if ($matches.Count -gt 1) { throw "Duplicate expense marker $($Definition.name)." }
-    $existing = $matches | Select-Object -First 1
-    if ($null -ne $existing -and ([decimal]$existing.amount -ne [decimal]$Definition.amount -or $existing.categoryId -ne $Definition.categoryId)) { throw "Expense $($Definition.name) conflicts with the expected definition." }
-    if ($null -eq $existing) { return Invoke-LocalDemoApi -Method POST -ApiBaseUrl $ApiBaseUrl -Path '/expenses' -Token $Token -Body $Definition }
-    return $existing
-}
-
-function Ensure-Damage([object]$Apartment, [hashtable]$Definition, [string]$Token) {
-    $matches = @(Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path "/apartments/$($Apartment.apartmentId)/damages" -Token $managerToken | Where-Object { $_.title -eq $Definition.title })
-    if ($matches.Count -gt 1) { throw "Duplicate damage marker $($Definition.title)." }
-    $existing = $matches | Select-Object -First 1
-    if ($null -eq $existing) { return Invoke-LocalDemoApi -Method POST -ApiBaseUrl $ApiBaseUrl -Path "/apartments/$($Apartment.apartmentId)/damages" -Token $Token -Body $Definition }
-    return $existing
-}
-
 try {
     $ApiBaseUrl = Assert-RemoteDemoTarget -ApiBaseUrl $ApiBaseUrl -AllowedHost $AllowedHost -ConfirmHost $ConfirmHost
     $DemoPassword = Get-RemoteDemoSecret 'BLUESTARS_DEMO_PASSWORD'
@@ -305,9 +288,6 @@ try {
     $specializations = @{}
     foreach ($entry in $specializationRows) { $specializations[$entry.code] = $entry.id }
     foreach ($code in @('CLEANING','ELECTRICAL','PLUMBING','GENERAL_MAINTENANCE','INSPECTION','APARTMENT_PREPARATION')) { [void](Require-DemoResource $specializations[$code] "Specialization $code") }
-    $categories = @{}
-    foreach ($category in Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path '/expense-categories' -Token $managerToken) { $categories[$category.name] = $category.expenseCategoryId }
-    foreach ($name in @('Sredstva za čišćenje','Komunalni troškovi','Održavanje i popravke','Vešeraj i posteljina')) { [void](Require-DemoResource $categories[$name] "Expense category $name") }
     Assert-NoStaleScenario $reference
 
     $domesticOne = @{ citizenId = 'D' + $dateText.Replace('-','') + '001'; local = $true; name = 'Mila'; surname = 'Demo'; gender = 'Female'; phoneNumber = '+38765000001'; birthDate = '1988-04-12'; birthPlace = 'Banja Luka'; birthMunicipality = 'Banja Luka'; birthCountry = 'BA'; address = 'Demo Guest Street 1' }
@@ -336,17 +316,12 @@ try {
     $r6 = $reservations.R6; $r6Payment = Ensure-Payment $r6 "$(Get-ScenarioMarker 'R6-P1' $reference)" '120.00' $agentOneToken; Ensure-Correction $r6 $r6Payment '-20.00' (Get-ScenarioMarker 'R6-CORRECTION' $reference) $agentOneToken; $reversed = Ensure-Payment $r6 "$(Get-ScenarioMarker 'R6-REVERSAL' $reference)" '10.00' $agentOneToken; Ensure-Reversal $r6 $reversed (Get-ScenarioMarker 'R6-REVERSAL' $reference) $agentOneToken
     [void](Ensure-Status $reservations.R7 'CANCELLED' (Get-ScenarioMarker 'R7-CANCELLED' $reference) $agentOneToken); [void](Ensure-Status $reservations.R8 'NO_SHOW' (Get-ScenarioMarker 'R8-NO_SHOW' $reference) $agentTwoToken)
 
-    $damages = @{}
-    $damages['estimated'] = Ensure-Damage $apartments['A102'] @{ title=(Get-ScenarioMarker 'DAMAGE-ESTIMATED' $reference); description='Estimated local demo damage.'; estimatedAmount='85.50'; confirmedAmount=$null } $agentOneToken
-    $damages['confirmed'] = Ensure-Damage $apartments['B203'] @{ title=(Get-ScenarioMarker 'DAMAGE-CONFIRMED' $reference); description='Confirmed local demo damage.'; estimatedAmount='140.00'; confirmedAmount='125.00' } $managerToken
-    $damages['noAmount'] = Ensure-Damage $apartments['C301'] @{ title=(Get-ScenarioMarker 'DAMAGE-NO-AMOUNT' $reference); description='Local demo damage awaiting estimate.'; estimatedAmount=$null; confirmedAmount=$null } $agentTwoToken
-    $damages['blocked'] = Ensure-Damage $apartments['C302'] @{ title=(Get-ScenarioMarker 'DAMAGE-BLOCKED' $reference); description='Damage associated with blocked maintenance task.'; estimatedAmount='210.00'; confirmedAmount=$null } $agentOneToken
 
     $manualTasks = @(
         @{ key='NEW'; specializationId=$specializations['APARTMENT_PREPARATION']; apartmentId=$apartments['A102'].apartmentId; title=(Get-ScenarioMarker 'TASK-NEW' $reference); description='New local demo preparation task.'; priority='LOW' },
         @{ key='ASSIGNED'; specializationId=$specializations['ELECTRICAL']; apartmentId=$apartments['B203'].apartmentId; title=(Get-ScenarioMarker 'TASK-ASSIGNED' $reference); description='Assigned local demo electrical task.'; priority='HIGH' },
         @{ key='IN_PROGRESS'; specializationId=$specializations['PLUMBING']; apartmentId=$apartments['C301'].apartmentId; title=(Get-ScenarioMarker 'TASK-IN-PROGRESS' $reference); description='In-progress local demo plumbing task.'; priority='NORMAL' },
-        @{ key='BLOCKED'; specializationId=$specializations['GENERAL_MAINTENANCE']; apartmentId=$apartments['C302'].apartmentId; title=(Get-ScenarioMarker 'TASK-BLOCKED' $reference); description='Blocked task; see related demo damage.'; priority='URGENT' },
+        @{ key='BLOCKED'; specializationId=$specializations['GENERAL_MAINTENANCE']; apartmentId=$apartments['C302'].apartmentId; title=(Get-ScenarioMarker 'TASK-BLOCKED' $reference); description='Blocked maintenance task waiting for a spare part.'; priority='URGENT' },
         @{ key='COMPLETED'; specializationId=$specializations['INSPECTION']; apartmentId=$apartments['C303'].apartmentId; title=(Get-ScenarioMarker 'TASK-COMPLETED' $reference); description='Completed local demo inspection.'; priority='NORMAL' },
         @{ key='CANCELLED'; specializationId=$specializations['APARTMENT_PREPARATION']; apartmentId=$apartments['A101'].apartmentId; title=(Get-ScenarioMarker 'TASK-CANCELLED' $reference); description='Cancelled local demo preparation task.'; priority='LOW' }
     )
@@ -366,8 +341,6 @@ try {
     $leaveDefinitions = @(@{ token=$agentOneToken; key='PENDING'; start=$reference.AddDays(20); end=$reference.AddDays(21) }, @{ token=$workerTokens['demo.worker.cleaning@bluestars.local']; key='APPROVED'; start=$reference.AddDays(24); end=$reference.AddDays(25) }, @{ token=$workerTokens['demo.worker.electrical@bluestars.local']; key='REJECTED'; start=$reference.AddDays(28); end=$reference.AddDays(29) }, @{ token=$workerTokens['demo.worker.plumbing@bluestars.local']; key='CANCELLED'; start=$reference.AddDays(32); end=$reference.AddDays(33) })
     foreach ($leave in $leaveDefinitions) { $marker = Get-ScenarioMarker "LEAVE-$($leave.key)" $reference; $mine = Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path '/workforce/me/leave-requests' -Token $leave.token; $request = $mine | Where-Object { $_.reason -eq $marker } | Select-Object -First 1; if ($null -eq $request) { $request = Invoke-LocalDemoApi -Method POST -ApiBaseUrl $ApiBaseUrl -Path '/workforce/me/leave-requests' -Token $leave.token -Body @{ startDate=$leave.start.ToString('yyyy-MM-dd'); endDate=$leave.end.ToString('yyyy-MM-dd'); reason=$marker } }; if ($leave.key -eq 'APPROVED' -and $request.status -eq 'PENDING') { [void](Invoke-LocalDemoApi -Method POST -ApiBaseUrl $ApiBaseUrl -Path "/workforce/leave-requests/$($request.leaveRequestId)/approve" -Token $managerToken) }; if ($leave.key -eq 'REJECTED' -and $request.status -eq 'PENDING') { [void](Invoke-LocalDemoApi -Method POST -ApiBaseUrl $ApiBaseUrl -Path "/workforce/leave-requests/$($request.leaveRequestId)/reject" -Token $managerToken -Body @{ reason=$marker }) }; if ($leave.key -eq 'CANCELLED' -and $request.status -eq 'PENDING') { [void](Invoke-LocalDemoApi -Method POST -ApiBaseUrl $ApiBaseUrl -Path "/workforce/me/leave-requests/$($request.leaveRequestId)/cancel" -Token $leave.token) } }
 
-    $expenseDefinitions = @(); $expenseNames = @('Supplies','Utilities','Maintenance','Laundry','Reception','Repairs','Detergent','Water','Inspection','Linen','Tools','Cleaning'); $categoryNames = @('Sredstva za čišćenje','Komunalni troškovi','Održavanje i popravke','Vešeraj i posteljina'); for ($i=0; $i -lt 12; $i++) { $expenseDefinitions += @{ categoryId=$categories[$categoryNames[$i % 4]]; name="$(Get-ScenarioMarker "EXPENSE-$($i+1)" $reference) $($expenseNames[$i])"; description='Local demo analytics expense.'; amount=(ConvertTo-LocalDemoMoney ([decimal]($i + 11) + [decimal]0.25)); expenseDate=$reference.AddMonths(-($i % 3)).ToString('yyyy-MM-dd'); token=if($i % 3 -eq 0){$agentOneToken}elseif($i % 3 -eq 1){$agentTwoToken}else{$managerToken} } }
-    $expenses = @(); foreach ($expense in $expenseDefinitions) { $token = $expense.token; $body=@{ categoryId=$expense.categoryId; name=$expense.name; description=$expense.description; amount=$expense.amount; expenseDate=$expense.expenseDate }; $expenses += Ensure-Expense $body $token }; $voidMarker = Get-ScenarioMarker 'EXPENSE-VOID' $reference; if ($expenses[0].voided -eq $false) { [void](Invoke-LocalDemoApi -Method POST -ApiBaseUrl $ApiBaseUrl -Path "/expenses/$($expenses[0].operationalExpenseId)/void" -Token $managerToken -Body @{ reason=$voidMarker }) }
 
     $unavailabilityMarker = Get-ScenarioMarker 'OUT-OF-ORDER' $reference; $unavailability = @(Get-LocalDemoCollection -Path "/apartments/$($apartments['C303'].apartmentId)/unavailability" -Token $managerToken); if ($null -eq ($unavailability | Where-Object { $_.reason -eq $unavailabilityMarker } | Select-Object -First 1)) { [void](Invoke-LocalDemoApi -Method POST -ApiBaseUrl $ApiBaseUrl -Path "/apartments/$($apartments['C303'].apartmentId)/unavailability" -Token $managerToken -Body @{ startDate=$reference.AddDays(40).ToString('yyyy-MM-dd'); endDate=$reference.AddDays(42).ToString('yyyy-MM-dd'); reason=$unavailabilityMarker }) }
 
@@ -385,7 +358,7 @@ try {
     $notificationCount = @((Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path '/notifications' -Token $agentOneToken)).Count + @((Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path '/notifications' -Token $workerTokens['demo.worker.cleaning@bluestars.local'])).Count
     Write-Host "Scenario seed completed. ReferenceDate=$dateText books(domestic=$($domesticBook.Count),foreign=$($foreignBook.Count),income=$($incomeBook.Count)) audit=$($auditRows.Count) notifications=$notificationCount"
     foreach ($code in 'R1','R2','R3','R4','R5','R6','R7','R8') { $reservation = Invoke-LocalDemoApi -Method GET -ApiBaseUrl $ApiBaseUrl -Path "/reservations/$($reservations[$code].reservationId)" -Token $managerToken; $payment = Invoke-LocalDemoApi -Method GET -ApiBaseUrl $ApiBaseUrl -Path "/reservations/$($reservation.reservationId)/payments/summary" -Token $managerToken; Write-Host "  $code reservation=$($reservation.reservationId) apartment=$($reservation.apartmentName) status=$($reservation.status) payment=$($payment.status)" }
-    Write-Host "  resources: expenses=$($expenses.Count) damages=$($damages.Count) leaveRequests=$($leaveDefinitions.Count) manualTasks=$($taskByKey.Count)"
+    Write-Host "  resources: leaveRequests=$($leaveDefinitions.Count) manualTasks=$($taskByKey.Count)"
     Write-Host "  accounts: $ManagerEmail (MANAGER), demo.agent.one@bluestars.local (AGENT), demo.agent.two@bluestars.local (AGENT), demo.worker.cleaning@bluestars.local (OPERATIONAL_WORKER)"
 } catch {
     Write-LocalDemoStatus -Status 'failed' -Resource 'local demo scenarios'

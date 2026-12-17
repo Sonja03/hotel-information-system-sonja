@@ -132,7 +132,7 @@ Ako su u procesu postavljene sve `BLUESTARS_AWS_*` vrijednosti iz prethodne sekc
 .\Test-LocalDemoObjectStorage.ps1
 ```
 
-Bez potpune konfiguracije rezultat je `SKIPPED`. Smoke kroz javni API provjerava fotografiju apartmana, task prilog i damage prilog, uključujući download i podudaranje bajtova. Dodaje male objekte u bucket; task i damage prilozi nemaju javni delete endpoint, zato za čist test koristite novi izolovani bucket ili eksplicitni guarded cleanup lokalnog MinIO data direktorijuma. Apartment picture zapis ima postojeći javni delete endpoint, ali smoke ga namjerno ne poziva.
+Bez potpune konfiguracije rezultat je `SKIPPED`. Smoke kroz javni API provjerava fotografiju apartmana i task prilog, uključujući download i podudaranje bajtova. Dodaje male objekte u bucket; task prilozi nemaju javni delete endpoint, zato za čist test koristite novi izolovani bucket ili eksplicitni guarded cleanup lokalnog MinIO data direktorijuma. Apartment picture zapis ima postojeći javni delete endpoint, ali smoke ga namjerno ne poziva.
 
 ## Rješavanje problema
 
@@ -167,7 +167,7 @@ Skripta odbija produkcijske/sistemske nazive, nazive bez `demo`/`test` markera i
 
 Uobičajeni demo rad koristi backend i seed na portu 8080. Seed prihvata isključivo lokalne URL-ove `http://127.0.0.1:<port>/api/v1` ili `http://localhost:<port>/api/v1`; odbija HTTPS, udaljene hostove i pogrešan API path. Port 8081 je namijenjen samo izolovanoj lokalnoj verifikaciji kada nepovezan proces već koristi 8080, npr. `Seed-DemoData.ps1 -ApiBaseUrl http://127.0.0.1:8081/api/v1`. Ispisuje `created`, `already exists`, `updated` ili `failed`; svako ponovno pokretanje najprije traži postojeće resurse, tako da ne duplira podatke. Ako je ranije deaktiviran demo apartman ili tip, javni API ga ne može reaktivirati; seed sigurno prekida i navodi taj nedostatak umjesto da napravi duplikat.
 
-Seed kreira/pronalazi: bootstrap menadžera, dva agenta, šest aktivnih operativnih radnika (po jedan za svaku postojeću specijalizaciju), tri tipa apartmana, osam apartmana sa fotografijama, osam aktivnih kategorija troška i singleton profil hotela. Na kraju bez lozinke ispisuje e-mail i ulogu svih demo naloga te provjerava prijavu svakog od njih.
+Seed kreira/pronalazi: bootstrap menadžera, dva agenta, šest aktivnih operativnih radnika (po jedan za svaku postojeću specijalizaciju), tri tipa apartmana, osam apartmana sa fotografijama i singleton profil hotela. Troškovi i štete su izvan dogovorenog obima, pa ih seed ne pravi. Na kraju bez lozinke ispisuje e-mail i ulogu svih demo naloga te provjerava prijavu svakog od njih.
 
 ## Poslovni demo scenariji
 
@@ -181,7 +181,7 @@ Scenariji su vezani za današnji datum lokalnog backenda. Možete ga eksplicitno
 .\Seed-DemoScenarios.ps1 -ApiBaseUrl http://127.0.0.1:8080/api/v1 -ReferenceDate 2026-09-11
 ```
 
-Skripta provjerava HTTP datum lokalnog backenda u zoni hotela prije nego što išta promijeni. Ponovno pokretanje istog dana dopunjava samo nedostajuće korake preko markera `[DEMO:<SCENARIO>:<DATE>]`. Za čisto ponavljanje drugog dana resetujte demo bazu, zatim ponovite osnovni i scenario seed. Osnovni seed dodaje fotografije apartmana kroz konfigurisan privatni object storage. Task/damage prilozi i stvarni mobilni push nisu dio scenario seeda.
+Skripta provjerava HTTP datum lokalnog backenda u zoni hotela prije nego što išta promijeni. Ponovno pokretanje istog dana dopunjava samo nedostajuće korake preko markera `[DEMO:<SCENARIO>:<DATE>]`. Za čisto ponavljanje drugog dana resetujte demo bazu, zatim ponovite osnovni i scenario seed. Osnovni seed dodaje fotografije apartmana kroz konfigurisan privatni object storage. Task prilozi i stvarni mobilni push nisu dio scenario seeda.
 
 | Uloga | Demo nalog |
 | --- | --- |
@@ -201,7 +201,7 @@ Skripta provjerava HTTP datum lokalnog backenda u zoni hotela prije nego što i�
 | R7 | otkazan budući boravak |
 | R8 | današnji no-show bez knjige gostiju i računa |
 
-Uz matricu rezervacija seed priprema zadatke u više stanja i budući period van upotrebe. Skup podataka za provjeru menadžerskog API-ja obuhvata i prisustvo, dostupnost, odsustva, stare evidencije troškova i prijave štete. Tokovi za recepciju i radnike opisani su u [kontrolnoj listi mobilne aplikacije](../../IMPLEMENTATION_CHECKLIST.md).
+Uz matricu rezervacija seed priprema zadatke u više stanja i budući period van upotrebe. Skup podataka za provjeru menadžerskog API-ja obuhvata i prisustvo, dostupnost i odsustva. Tokovi za recepciju i radnike opisani su u [kontrolnoj listi mobilne aplikacije](../../IMPLEMENTATION_CHECKLIST.md).
 
 ## E-mail gostima (ponude i potvrde)
 

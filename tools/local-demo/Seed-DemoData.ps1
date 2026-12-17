@@ -98,7 +98,6 @@ try {
     foreach ($apartment in @(Get-DemoApartmentDefinitions $typeIds)) {
         $savedApartments += Ensure-DemoApartment -Definition $apartment -Token $token
     }
-    foreach ($category in @(Get-DemoCategoryDefinitions)) { [void](Ensure-DemoExpenseCategory -Definition $category -Token $token) }
     if ($SkipApartmentPhotos) {
         Write-Host 'Apartment photo uploads skipped.'
     } else {
