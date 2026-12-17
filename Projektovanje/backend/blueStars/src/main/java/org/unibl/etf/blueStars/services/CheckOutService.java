@@ -64,9 +64,10 @@ public class CheckOutService {
         task.setApartment(apartment);
         task.setReservation(reservation);
         task.setCreatedBy(actor);
-        task.setTitle("Clean apartment after check-out");
-        task.setDescription("Prepare apartment " + apartment.getName()
-                + " after reservation " + reservationId + " check-out.");
+        // Shown to cleaning staff as is, so it is written in the hotel's language.
+        task.setTitle("Čišćenje nakon odjave");
+        task.setDescription("Pripremiti sobu " + apartment.getName()
+                + " za sljedećeg gosta nakon odjave rezervacije " + reservationId + ".");
         task.setPriority(TaskPriority.NORMAL);
         task.setStatus(TaskStatus.NEW);
         task.setSource(TaskSource.CHECKOUT);

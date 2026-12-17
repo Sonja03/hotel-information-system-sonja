@@ -66,6 +66,6 @@ class TaskMineControllerTest {
     private static TaskResponse response(Long taskId, TaskStatus status) {
         Instant now = Instant.parse("2026-08-21T10:00:00Z");
         return new TaskResponse(taskId, (short) 1, "GENERAL_MAINTENANCE", null, null, 41,
-                "Inspect equipment", "Inspect equipment in the boiler room.", TaskPriority.NORMAL, status, now, now);
+                "Inspect equipment", "Inspect equipment in the boiler room.", TaskPriority.NORMAL, status, now, now, null);
     }
 }
