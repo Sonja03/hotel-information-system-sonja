@@ -38,6 +38,8 @@ const en = {
     en: 'English',
   },
   nav: {
+    menu: 'Menu',
+    closeMenu: 'Close menu',
     dashboard: 'Dashboard',
     apartments: 'Apartments',
     reservations: 'Reservations',

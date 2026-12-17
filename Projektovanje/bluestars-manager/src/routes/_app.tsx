@@ -1,4 +1,5 @@
 import { createFileRoute, Link, Navigate, Outlet, redirect, useNavigate } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../lib/auth/AuthContext'
 import { getSession } from '../lib/auth/store'
@@ -22,6 +23,17 @@ function AppLayout() {
   const { t } = useTranslation()
   const { ready, session, logout } = useAuth()
   const navigate = useNavigate()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const closeRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!menuOpen) return
+    closeRef.current?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuOpen])
   useRestoreStoredLocale()
 
   if (!ready) return <FullPageLoader />
@@ -35,8 +47,6 @@ function AppLayout() {
       | '/employees'
       | '/catalog'
       | '/tasks'
-      | '/expenses'
-      | '/damages'
       | '/books'
       | '/analytics'
       | '/audit'
@@ -44,14 +54,13 @@ function AppLayout() {
       | '/notifications'
     label: string
   }> = [
+    // Expenses and damages are outside the agreed scope, so they are not offered in the menu.
     { to: '/', label: t('nav.dashboard') },
     { to: '/apartments', label: t('nav.apartments') },
     { to: '/reservations', label: t('nav.reservations') },
     { to: '/catalog', label: t('nav.catalog') },
     { to: '/employees', label: t('nav.employees') },
     { to: '/tasks', label: t('nav.tasks') },
-    { to: '/expenses', label: t('nav.expenses') },
-    { to: '/damages', label: t('nav.damages') },
     { to: '/books', label: t('nav.books') },
     { to: '/analytics', label: t('nav.analytics') },
     { to: '/audit', label: t('nav.audit') },
@@ -59,30 +68,83 @@ function AppLayout() {
     { to: '/notifications', label: t('nav.notifications') },
   ]
 
+  const nav = (onNavigate?: () => void) => (
+    <nav aria-label={t('nav.menu')} className="flex-1 space-y-1 overflow-y-auto p-2">
+      {navItems.map((item) => (
+        <Link
+          key={item.to}
+          to={item.to}
+          onClick={onNavigate}
+          activeOptions={{ exact: item.to === '/' }}
+          activeProps={{ className: 'bg-blue-50 font-medium text-blue-700', 'aria-current': 'page' }}
+          inactiveProps={{ className: 'text-gray-700 hover:bg-gray-100' }}
+          className="block rounded-md px-3 py-2.5 text-sm"
+        >
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  )
+
   return (
     <div className="flex min-h-screen bg-gray-50">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-gray-200 bg-white">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-gray-200 bg-white md:flex">
         <div className="border-b border-gray-100 px-4 py-4 text-sm font-semibold text-gray-900">
           {t('common.appName')}
         </div>
-        <nav className="flex-1 space-y-1 p-2">
-          {navItems.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className="block rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+        {nav()}
       </aside>
+      {menuOpen ? (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <button
+            type="button"
+            aria-label={t('nav.closeMenu')}
+            className="absolute inset-0 bg-gray-900/40"
+            onClick={() => setMenuOpen(false)}
+          />
+          <aside
+            id="mobile-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('nav.menu')}
+            className="relative flex h-full w-72 max-w-[85%] flex-col bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+              <span className="text-sm font-semibold text-gray-900">{t('common.appName')}</span>
+              <button
+                ref={closeRef}
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="rounded-md px-2 py-1 text-sm text-gray-600 hover:bg-gray-100"
+              >
+                {t('nav.closeMenu')}
+              </button>
+            </div>
+            {nav(() => setMenuOpen(false))}
+            <div className="border-t border-gray-100 px-4 py-3 text-sm text-gray-600">{session.email}</div>
+          </aside>
+        </div>
+      ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-gray-200 bg-white px-6 py-3">
-          <span className="text-sm text-gray-500">{t('common.appName')}</span>
-          <div className="flex items-center gap-3">
+        <header className="flex items-center justify-between gap-2 border-b border-gray-200 bg-white px-4 py-3 md:px-6">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={menuOpen}
+              aria-controls="mobile-menu"
+              onClick={() => setMenuOpen(true)}
+              className="inline-flex items-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 md:hidden"
+            >
+              <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
+                <path d="M3 5h14v2H3zM3 9h14v2H3zM3 13h14v2H3z" />
+              </svg>
+              {t('nav.menu')}
+            </button>
+            <span className="hidden text-sm text-gray-500 md:inline">{t('common.appName')}</span>
+          </div>
+          <div className="flex items-center gap-2 md:gap-3">
             <LanguageSwitcher />
-            <span className="text-sm text-gray-700">{session.email}</span>
+            <span className="hidden text-sm text-gray-700 sm:inline">{session.email}</span>
             <button
               type="button"
               onClick={() => {
@@ -95,7 +157,7 @@ function AppLayout() {
             </button>
           </div>
         </header>
-        <main className="flex-1 p-6">
+        <main className="min-w-0 flex-1 p-4 md:p-6">
           <Outlet />
         </main>
       </div>

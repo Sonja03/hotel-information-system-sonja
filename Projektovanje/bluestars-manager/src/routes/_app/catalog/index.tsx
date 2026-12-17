@@ -368,7 +368,7 @@ function CatalogPage() {
   return (
     <Page title={t('catalog.title')}>
       <p className="text-sm text-gray-600">{t('catalog.subtitle')}</p>
-      <div role="tablist" className="flex flex-wrap gap-1 border-b border-gray-200">
+      <div role="tablist" className="-mx-4 flex gap-1 overflow-x-auto border-b border-gray-200 px-4 md:mx-0 md:flex-wrap md:px-0">
         {TABS.map((key) => (
           <button
             key={key}
@@ -376,7 +376,7 @@ function CatalogPage() {
             type="button"
             aria-selected={tab === key}
             onClick={() => void navigate({ search: { tab: key } })}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium ${
               tab === key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-600 hover:text-gray-900'
             }`}
           >
@@ -435,14 +435,42 @@ function SectionView<T>({ section }: { section: Section<T> }) {
   } else if (list.data && list.data.length === 0) {
     body = <EmptyState message={t('common.noResults')} />
   } else if (list.data) {
-    body = <Table columns={columns} rows={list.data} rowKey={section.id} />
+    const [first, ...rest] = section.columns
+    body = (
+      <>
+        <div className="hidden md:block">
+          <Table columns={columns} rows={list.data} rowKey={section.id} />
+        </div>
+        {/* On a phone each item is a card, so the edit action never scrolls out of view. */}
+        <ul className="space-y-3 md:hidden">
+          {list.data.map((row) => (
+            <li key={section.id(row)} className="rounded-lg border border-gray-200 bg-white p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 text-base font-semibold text-gray-900">{first.render(row)}</div>
+                <Button variant="secondary" onClick={() => setEditing(row)}>
+                  {t('common.edit')}
+                </Button>
+              </div>
+              <dl className="mt-3 space-y-1.5 text-sm">
+                {rest.map((column) => (
+                  <div key={column.key} className="flex justify-between gap-4">
+                    <dt className="text-gray-500">{column.header}</dt>
+                    <dd className="text-right text-gray-900">{column.render(row)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      </>
+    )
   }
 
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         {section.note ? <p className="max-w-2xl text-sm text-gray-500">{section.note}</p> : <span />}
-        <Button onClick={() => setCreating(true)}>{section.create}</Button>
+        <Button className="w-full md:w-auto" onClick={() => setCreating(true)}>{section.create}</Button>
       </div>
       {body}
       {creating || editing !== null ? (

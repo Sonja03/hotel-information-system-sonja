@@ -40,6 +40,8 @@ const sr: TranslationResource = {
     en: 'English',
   },
   nav: {
+    menu: 'Meni',
+    closeMenu: 'Zatvori meni',
     dashboard: 'Početna',
     apartments: 'Apartmani',
     reservations: 'Rezervacije',
