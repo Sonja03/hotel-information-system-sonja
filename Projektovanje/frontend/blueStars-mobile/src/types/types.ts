@@ -283,6 +283,7 @@ export interface OperationalTask {
   status: TaskStatus;
   createdAt: string;
   updatedAt: string;
+  apartmentName?: string | null;
 }
 
 export interface TaskAttachment {

@@ -37,7 +37,7 @@ export function ReservationContactFields({ value, onChange, customRate }: {
     <View style={styles.group}>
       <Text style={[styles.title, { color: Colors.textPrimary }]}>{t("reservationWorkflow.booking.contact")}</Text>
       <Text style={{ color: Colors.textSecondary }}>{t("reservationWorkflow.booking.source")}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.choices}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.choiceScroll} contentContainerStyle={styles.choices}>
         {BOOKING_SOURCES.map((source) => (
           <FilterChip key={source} label={t(`reservationWorkflow.booking.sources.${source}`)}
             selected={value.source === source} onPress={() => onChange({ ...value, source })} />
@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   group: { gap: 10 },
   field: { gap: 4, flex: 1 },
   title: { fontSize: 18, fontWeight: "700" },
-  choices: { gap: 8 },
+  choices: { gap: 8, alignItems: "center" }, choiceScroll: { flexGrow: 0 },
   times: { flexDirection: "row", gap: 10 },
   input: { height: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 15 },
 });

@@ -19,7 +19,16 @@ import { router } from "expo-router";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { Calendar } from "react-native-calendars";
+import { Calendar, LocaleConfig } from "react-native-calendars";
+
+LocaleConfig.locales.sr = {
+  monthNames: ["Januar", "Februar", "Mart", "April", "Maj", "Jun", "Jul", "Avgust", "Septembar", "Oktobar", "Novembar", "Decembar"],
+  monthNamesShort: ["Jan", "Feb", "Mar", "Apr", "Maj", "Jun", "Jul", "Avg", "Sep", "Okt", "Nov", "Dec"],
+  dayNames: ["Nedjelja", "Ponedjeljak", "Utorak", "Srijeda", "Četvrtak", "Petak", "Subota"],
+  dayNamesShort: ["Ned", "Pon", "Uto", "Sri", "Čet", "Pet", "Sub"],
+  today: "Danas",
+};
+LocaleConfig.locales.en = LocaleConfig.locales[""];
 
 const reservationStatuses: ReservationStatus[] = [
   "PENDING_DEPOSIT", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED", "EXPIRED", "NO_SHOW",
@@ -36,6 +45,9 @@ export default function ReservationListCalendarScreen() {
   const [to, setTo] = useState("");
   const [calendarMonth, setCalendarMonth] = useState(getLocalDateKey());
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<string>();
+  const [view, setView] = useState<"list" | "calendar">("list");
+  LocaleConfig.defaultLocale = i18n.language.startsWith("sr") ? "sr" : "en";
+  const [showFilters, setShowFilters] = useState(false);
 
   const apartmentId = parsePositiveId(apartmentText);
   const hasValidApartmentId = apartmentText.trim() === "" || apartmentId !== null;
@@ -75,6 +87,8 @@ export default function ReservationListCalendarScreen() {
     [calendar.reservations, selectedCalendarDate]
   );
   const hasFilters = Boolean(status || apartmentText || from || to || search);
+  const extraFilterCount = [status, apartmentText.trim(), from || to].filter(Boolean).length;
+  const showList = view === "list";
 
   const resetFilters = () => {
     setStatus(undefined);
@@ -95,28 +109,61 @@ export default function ReservationListCalendarScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: Colors.screenBackground }]}>
       <FlatList
-        data={list.reservations}
+        data={showList ? list.reservations : []}
         keyExtractor={(reservation) => String(reservation.reservationId)}
         renderItem={({ item }) => <ReservationCard reservation={item} onPress={() => openReservation(item.reservationId)} />}
         contentContainerStyle={styles.content}
         ListHeaderComponent={
           <View style={styles.headerContent}>
-            <View style={styles.headingRow}>
-              <View style={styles.headingCopy}>
-                <Text style={[styles.title, { color: Colors.textPrimary }]}>{t("reservationWorkflow.list.title")}</Text>
-                <Text style={[styles.subtitle, { color: Colors.textSecondary }]}>{t("reservationWorkflow.list.subtitle")}</Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t("reservationWorkflow.list.create")}
-                onPress={() => router.push("/(home)/reservations/addReservation")}
-                style={[styles.createButton, { backgroundColor: Colors.primary }]}
-              >
-                {({ pressed }) => <>
-                  {pressed ? <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, styles.createButtonPressed]} /> : null}
-                  <Icon name="Plus" size={20} color={Colors.textLight} />
-                </>}
-              </Pressable>
+            <View style={styles.headingCopy}>
+              <Text style={[styles.title, { color: Colors.textPrimary }]}>{t("reservationWorkflow.list.title")}</Text>
+              <Text style={[styles.subtitle, { color: Colors.textSecondary }]}>{t("reservationWorkflow.list.subtitle")}</Text>
+            </View>
+            <View style={styles.searchRow}>
+              <TextInput
+                value={search}
+                onChangeText={(value) => {
+                  setSearch(value);
+                  if (value.trim()) setView("list");
+                }}
+                maxLength={120}
+                placeholder={t("reservationWorkflow.filters.search")}
+                placeholderTextColor={Colors.tertiary}
+                accessibilityLabel={t("reservationWorkflow.filters.search")}
+                returnKeyType="search"
+                style={[styles.input, styles.searchInput, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]}
+              />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("reservationWorkflow.list.create")}
+              onPress={() => router.push("/(home)/reservations/addReservation")}
+              style={[styles.createButton, { backgroundColor: Colors.primary }]}
+            >
+              {({ pressed }) => <>
+                {pressed ? <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, styles.createButtonPressed]} /> : null}
+                <Icon name="Plus" size={20} color={Colors.textLight} />
+                <Text style={[styles.createButtonText, { color: Colors.textLight }]}>{t("reservationWorkflow.list.newReservation")}</Text>
+              </>}
+            </Pressable>
+            <View accessibilityRole="tablist" accessibilityLabel={t("reservationWorkflow.list.view")} style={[styles.segment, { borderColor: Colors.divider, backgroundColor: Colors.background }]}>
+              {(["list", "calendar"] as const).map((option) => {
+                const selected = view === option;
+                return (
+                  <Pressable
+                    key={option}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected }}
+                    onPress={() => setView(option)}
+                    style={[styles.segmentItem, selected ? { backgroundColor: Colors.primary } : null]}
+                  >
+                    <Icon name={option === "list" ? "List" : "CalendarDays"} size={18} color={selected ? Colors.textLight : Colors.textSecondary} />
+                    <Text style={[styles.segmentText, { color: selected ? Colors.textLight : Colors.textPrimary }]}>
+                      {t(option === "list" ? "reservationWorkflow.list.viewList" : "reservationWorkflow.list.viewCalendar")}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               <FilterChip label={t("reservationWorkflow.waitlist.title")} selected={false}
@@ -127,6 +174,7 @@ export default function ReservationListCalendarScreen() {
                 onPress={() => router.push("/(home)/reservations/groups")} />
             </View>
 
+            {view === "calendar" ? (
             <View style={[styles.calendarCard, { backgroundColor: Colors.background, borderColor: Colors.divider }]}>
               <View style={styles.calendarHeading}>
                 <View>
@@ -151,6 +199,8 @@ export default function ReservationListCalendarScreen() {
               ) : (
                 <>
                   <Calendar
+                key={i18n.language}
+                firstDay={1}
                 current={calendarMonth}
                 markingType="multi-dot"
                 markedDates={calendarMarks}
@@ -203,24 +253,31 @@ export default function ReservationListCalendarScreen() {
                 </>
               )}
             </View>
+            ) : null}
+            {showList ? (
             <View style={[styles.filterCard, { backgroundColor: Colors.background, borderColor: Colors.divider }]}>
               <View style={styles.filterHeading}>
-                <Text style={[styles.sectionTitle, { color: Colors.textPrimary }]}>{t("reservationWorkflow.filters.title")}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showFilters }}
+                  onPress={() => setShowFilters((value) => !value)}
+                  style={styles.filterToggle}
+                >
+                  <Icon name="SlidersHorizontal" size={18} color={Colors.primary} />
+                  <Text style={[styles.reset, { color: Colors.primary }]}>
+                    {t(showFilters ? "reservationWorkflow.list.lessFilters" : "reservationWorkflow.list.moreFilters")}
+                  </Text>
+                  {extraFilterCount > 0 ? (
+                    <Text style={[styles.filterCount, { color: Colors.textSecondary }]}>{t("reservationWorkflow.list.activeFilters", { count: extraFilterCount })}</Text>
+                  ) : null}
+                </Pressable>
                 {hasFilters ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={t("reservationWorkflow.filters.reset")} onPress={resetFilters}>
                     <Text style={[styles.reset, { color: Colors.primary }]}>{t("reservationWorkflow.filters.reset")}</Text>
                   </Pressable>
                 ) : null}
               </View>
-              <TextInput
-                value={search}
-                onChangeText={setSearch}
-                maxLength={120}
-                placeholder={t("reservationWorkflow.filters.search")}
-                placeholderTextColor={Colors.tertiary}
-                accessibilityLabel={t("reservationWorkflow.filters.search")}
-                style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.screenBackground }]}
-              />
+              {showFilters ? <>
               <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.filters.status")}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 <FilterChip label={t("reservationWorkflow.filters.allStatuses")} selected={!status} onPress={() => setStatus(undefined)} />
@@ -245,12 +302,14 @@ export default function ReservationListCalendarScreen() {
               </View>
               {!hasValidApartmentId ? <Text style={[styles.validation, { color: Colors.error }]}>{t("reservationWorkflow.validation.apartment")}</Text> : null}
               {!hasValidPeriod ? <Text style={[styles.validation, { color: Colors.error }]}>{t("reservationWorkflow.validation.period")}</Text> : null}
+              </> : null}
             </View>
-            <Text style={[styles.listTitle, { color: Colors.textPrimary }]}>{t("reservationWorkflow.list.results")}</Text>
+            ) : null}
+            {showList ? <Text style={[styles.listTitle, { color: Colors.textPrimary }]}>{t("reservationWorkflow.list.results")}</Text> : null}
           </View>
         }
         ListEmptyComponent={
-          list.isPending ? <LoadingRows /> : list.isError ? (
+          !showList ? null : list.isPending ? <LoadingRows /> : list.isError ? (
             <EmptyOrErrorState icon="CircleAlert" title={t("reservationWorkflow.errors.listTitle")} description={t("reservationWorkflow.errors.listDescription")} retryLabel={t("reservationWorkflow.common.retry")} onRetry={() => void list.refetch()} />
           ) : <EmptyOrErrorState icon="CalendarX2" title={t("reservationWorkflow.list.emptyTitle")} description={t("reservationWorkflow.list.emptyDescription")} />
         }
@@ -258,7 +317,7 @@ export default function ReservationListCalendarScreen() {
           list.isFetchingNextPage ? <View style={styles.loadingMore}><ActivityIndicator color={Colors.primary} /></View> : null
         }
         onEndReached={() => {
-          if (list.hasNextPage && !list.isFetchingNextPage && !list.isFetching) {
+          if (showList && list.hasNextPage && !list.isFetchingNextPage && !list.isFetching) {
             void list.fetchNextPage();
           }
         }}
@@ -315,11 +374,18 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: 16, paddingBottom: 16, gap: 12, flexGrow: 1 },
   headerContent: { gap: 14 },
-  headingRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   headingCopy: { flex: 1, gap: 2 },
   title: { fontSize: 24, fontWeight: "700" },
   subtitle: { fontSize: 14, lineHeight: 20 },
-  createButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  createButton: { minHeight: 48, borderRadius: 12, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", overflow: "hidden", paddingHorizontal: 16 },
+  createButtonText: { fontSize: 16, fontWeight: "700" },
+  searchRow: { flexDirection: "row", gap: 8 },
+  searchInput: { flex: 1, minHeight: 48 },
+  segment: { flexDirection: "row", borderWidth: 1, borderRadius: 12, padding: 3, gap: 3 },
+  segmentItem: { flex: 1, minHeight: 42, borderRadius: 9, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center" },
+  segmentText: { fontSize: 15, fontWeight: "700" },
+  filterToggle: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, flexWrap: "wrap", minHeight: 32 },
+  filterCount: { fontSize: 12 },
   createButtonPressed: { backgroundColor: "rgba(0, 0, 0, 0.16)" },
   filterCard: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 8 },
   filterHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },

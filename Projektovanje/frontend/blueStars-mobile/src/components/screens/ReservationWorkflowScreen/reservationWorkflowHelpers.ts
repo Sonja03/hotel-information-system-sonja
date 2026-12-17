@@ -65,7 +65,9 @@ export const formatDateKey = (dateKey: string, locale: string) => {
     return dateKey;
   }
 
-  return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", year: "numeric" }).format(
+  // Plain "sr" formats in Cyrillic; the app is written in Latin script.
+  const intlLocale = locale.startsWith("sr") ? "sr-Latn-BA" : locale;
+  return new Intl.DateTimeFormat(intlLocale, { day: "2-digit", month: "short", year: "numeric" }).format(
     new Date(parts.year, parts.month - 1, parts.day, 12)
   );
 };

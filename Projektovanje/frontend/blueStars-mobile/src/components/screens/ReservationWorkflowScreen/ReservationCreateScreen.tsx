@@ -452,6 +452,17 @@ export default function ReservationCreateScreen() {
             />
           ) : null}
         </ScrollView>
+        {step === 3 && selectedApartment ? (
+          <ConfirmationFooter
+            reviewedPrice={reviewedPrice}
+            offerMode={offerMode}
+            offerActionLabel={offerId ? t("reservationSales.offers.saveAsOption") : t("reservationSales.offers.saveAsOffer")}
+            isSubmitting={createReservation.isPending || quoteReservation.isPending || createOffer.isPending || addOfferOption.isPending}
+            onBack={() => setStep(2)}
+            onSubmit={() => submit(Boolean(reviewedPrice))}
+            onSaveOffer={saveOffer}
+          />
+        ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -538,26 +549,34 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
       <Text style={{ color: Colors.textSecondary }}>{t("reservationWorkflow.create.defaultNightlyRate")}: {" "}{formatMoney(apartment.defaultNightlyRate, t("reservationWorkflow.common.currency"))}</Text>
     </View>
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.ratePlan")}</Text>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-      {ratePlans.map((ratePlan) => <FilterChip key={ratePlan.ratePlanId} label={ratePlan.name + " (+" + formatMoney(ratePlan.boardSupplementPerNight, t("reservationWorkflow.common.currency")) + t("reservationWorkflow.create.perNight") + ")"} selected={selectedRatePlanId === ratePlan.ratePlanId} onPress={() => onRatePlanChange(ratePlan.ratePlanId)} />)}
-    </ScrollView>
+    <View accessibilityRole="radiogroup" style={styles.optionList}>
+      {ratePlans.map((ratePlan) => <OptionCard key={ratePlan.ratePlanId} kind="radio"
+        title={ratePlan.name}
+        price={Number(ratePlan.boardSupplementPerNight) > 0
+          ? t("reservationWorkflow.create.supplement", { amount: formatMoney(ratePlan.boardSupplementPerNight, t("reservationWorkflow.common.currency")) })
+          : t("reservationWorkflow.create.noSupplement")}
+        selected={selectedRatePlanId === ratePlan.ratePlanId} onPress={() => onRatePlanChange(ratePlan.ratePlanId)} />)}
+    </View>
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.stayPackage")}</Text>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-      <FilterChip label={t("reservationWorkflow.create.noStayPackage")} selected={!selectedStayPackageId} onPress={() => onStayPackageChange(undefined)} />
-      {stayPackages.map((stayPackage) => <FilterChip key={stayPackage.stayPackageId} label={stayPackage.name + " (" + formatMoney(stayPackage.price, t("reservationWorkflow.common.currency")) + ")"} selected={selectedStayPackageId === stayPackage.stayPackageId} onPress={() => onStayPackageChange(stayPackage.stayPackageId)} />)}
-    </ScrollView>
-    {stayPackages.filter((item) => item.stayPackageId === selectedStayPackageId && item.description)
-      .map((item) => <Text key={item.stayPackageId} style={[styles.helper, { color: Colors.textSecondary }]}>{item.description}</Text>)}
+    <View accessibilityRole="radiogroup" style={styles.optionList}>
+      <OptionCard kind="radio" title={t("reservationWorkflow.create.noStayPackage")}
+        selected={!selectedStayPackageId} onPress={() => onStayPackageChange(undefined)} />
+      {stayPackages.map((stayPackage) => <OptionCard key={stayPackage.stayPackageId} kind="radio"
+        title={stayPackage.name} description={stayPackage.description ?? undefined}
+        price={t("reservationWorkflow.create.packagePrice", { amount: formatMoney(stayPackage.price, t("reservationWorkflow.common.currency")) })}
+        selected={selectedStayPackageId === stayPackage.stayPackageId} onPress={() => onStayPackageChange(stayPackage.stayPackageId)} />)}
+    </View>
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.extraServices")}</Text>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+    <View style={styles.optionList}>
       {extraServices.map((extraService) => {
         const unit = t(extraService.pricingUnit === "PER_NIGHT" ? "reservationWorkflow.booking.perNight" : "reservationWorkflow.booking.perStay");
-        return <FilterChip key={extraService.extraServiceId}
-          label={`${extraService.name} · ${formatMoney(extraService.price, t("reservationWorkflow.common.currency"))} ${unit}`}
+        return <OptionCard key={extraService.extraServiceId} kind="checkbox"
+          title={extraService.name} description={extraService.description ?? undefined}
+          price={`${formatMoney(extraService.price, t("reservationWorkflow.common.currency"))} ${unit}`}
           selected={selectedExtraServiceIds.includes(extraService.extraServiceId)}
           onPress={() => onToggleExtraService(extraService.extraServiceId)} />;
       })}
-    </ScrollView>
+    </View>
     {extraServices.filter(({ extraServiceId }) => selectedExtraServiceIds.includes(extraServiceId)).map((service) => {
       const label = t("reservationWorkflow.booking.extraQuantity", { name: service.name });
       return <View key={service.extraServiceId}>
@@ -601,6 +620,29 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
         <ReservationPriceBreakdown pricing={reviewedPrice} />
       </View>
     )}
+    {reviewedPrice ? <Pressable accessibilityRole="button" onPress={offerMode ? onSubmit : onSaveOffer} disabled={isSubmitting}
+      accessibilityLabel={offerMode ? t("reservationSales.offers.bookInstead") : t("reservationSales.offers.saveAsOffer")}>
+      <Text style={{ color: Colors.primary, fontWeight: "700", textAlign: "center" }}>
+        {offerMode ? t("reservationSales.offers.bookInstead") : t("reservationSales.offers.saveAsOffer")}
+      </Text>
+    </Pressable> : null}
+  </View>;
+}
+
+/** Total and the main actions stay at the bottom of the screen on the confirmation step. */
+function ConfirmationFooter({ reviewedPrice, offerMode, offerActionLabel, isSubmitting, onBack, onSubmit, onSaveOffer }: {
+  reviewedPrice?: ReservationPricing; offerMode: boolean; offerActionLabel: string; isSubmitting: boolean;
+  onBack: () => void; onSubmit: () => void; onSaveOffer: () => void;
+}) {
+  const { Colors } = useTheme();
+  const { t } = useTranslation();
+  return <View style={[styles.footer, { borderColor: Colors.divider, backgroundColor: Colors.background }]}>
+    <View style={styles.footerTotal}>
+      <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.total")}</Text>
+      {reviewedPrice
+        ? <Text accessibilityLiveRegion="polite" style={[styles.footerAmount, { color: Colors.textPrimary }]}>{formatMoney(reviewedPrice.totalDue, t("reservationWorkflow.common.currency"))}</Text>
+        : <Text style={[styles.helper, styles.footerPending, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.totalPending")}</Text>}
+    </View>
     <View style={styles.actionRow}>
       <SecondaryButton label={t("reservationWorkflow.common.back")} onPress={onBack} />
       <View style={styles.actionGrow}>
@@ -610,13 +652,24 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
             onPress={onSubmit} loading={isSubmitting} icon={reviewedPrice ? "Save" : "ClipboardCheck"} />}
       </View>
     </View>
-    {reviewedPrice ? <Pressable accessibilityRole="button" onPress={offerMode ? onSubmit : onSaveOffer} disabled={isSubmitting}
-      accessibilityLabel={offerMode ? t("reservationSales.offers.bookInstead") : t("reservationSales.offers.saveAsOffer")}>
-      <Text style={{ color: Colors.primary, fontWeight: "700", textAlign: "center" }}>
-        {offerMode ? t("reservationSales.offers.bookInstead") : t("reservationSales.offers.saveAsOffer")}
-      </Text>
-    </Pressable> : null}
   </View>;
+}
+
+function OptionCard({ kind, title, description, price, selected, onPress }: {
+  kind: "radio" | "checkbox"; title: string; description?: string; price?: string; selected: boolean; onPress: () => void;
+}) {
+  const { Colors } = useTheme();
+  const icon = kind === "radio" ? (selected ? "CircleCheck" : "Circle") : (selected ? "SquareCheck" : "Square");
+  return <Pressable accessibilityRole={kind} accessibilityState={kind === "radio" ? { selected } : { checked: selected }}
+    accessibilityLabel={price ? `${title}, ${price}` : title} onPress={onPress}
+    style={[styles.optionCard, { borderColor: selected ? Colors.primary : Colors.divider, backgroundColor: Colors.background }]}>
+    <Icon name={icon} size={22} color={selected ? Colors.primary : Colors.tertiary} />
+    <View style={styles.optionCopy}>
+      <Text style={[styles.optionTitle, { color: Colors.textPrimary }]}>{title}</Text>
+      {description ? <Text style={[styles.helper, { color: Colors.textSecondary }]}>{description}</Text> : null}
+    </View>
+    {price ? <Text style={[styles.optionPrice, { color: Colors.textPrimary }]}>{price}</Text> : null}
+  </Pressable>;
 }
 
 function DateButton({ label, value, selected, onPress }: { label: string; value: string; selected: boolean; onPress: () => void }) {
@@ -636,5 +689,5 @@ function SecondaryButton({ label, onPress }: { label: string; onPress: () => voi
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 }, content: { padding: 16, paddingBottom: 32, gap: 12 }, title: { fontSize: 24, fontWeight: "700" }, subtitle: { fontSize: 14, lineHeight: 20 }, steps: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginVertical: 4 }, stepItem: { flex: 1, alignItems: "center", gap: 4 }, stepCircle: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" }, stepNumber: { fontSize: 13, fontWeight: "700" }, stepLabel: { fontSize: 11, fontWeight: "600", textAlign: "center" }, errorBox: { borderWidth: 1, borderRadius: 12, padding: 11, flexDirection: "row", gap: 8, alignItems: "center" }, stepContent: { gap: 10 }, sectionTitle: { fontSize: 18, fontWeight: "700" }, dateButtons: { flexDirection: "row", gap: 8 }, dateButton: { flex: 1, minHeight: 62, borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 }, fieldLabel: { fontSize: 13, fontWeight: "700", marginTop: 2 }, guestInputs: { flexDirection: "row", gap: 10 }, guestInput: { flex: 1, gap: 4 }, input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 15 }, noteInput: { minHeight: 94, textAlignVertical: "top", paddingTop: 11 }, chips: { gap: 8, paddingRight: 4 }, centered: { minHeight: 160, alignItems: "center", justifyContent: "center", gap: 12 }, availableList: { gap: 9 }, availableCard: { borderWidth: 1, borderRadius: 14, padding: 13, flexDirection: "row", alignItems: "center", gap: 12 }, availableCopy: { flex: 1, gap: 3 }, summaryCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 5 }, summaryApartment: { fontSize: 16, fontWeight: "700" }, helper: { fontSize: 12, lineHeight: 17 }, actionRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 5 }, actionGrow: { flex: 1 }, secondaryButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
+  screen: { flex: 1 }, content: { padding: 16, paddingBottom: 32, gap: 12 }, title: { fontSize: 24, fontWeight: "700" }, subtitle: { fontSize: 14, lineHeight: 20 }, steps: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginVertical: 4 }, stepItem: { flex: 1, alignItems: "center", gap: 4 }, stepCircle: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" }, stepNumber: { fontSize: 13, fontWeight: "700" }, stepLabel: { fontSize: 11, fontWeight: "600", textAlign: "center" }, errorBox: { borderWidth: 1, borderRadius: 12, padding: 11, flexDirection: "row", gap: 8, alignItems: "center" }, stepContent: { gap: 10 }, sectionTitle: { fontSize: 18, fontWeight: "700" }, dateButtons: { flexDirection: "row", gap: 8 }, dateButton: { flex: 1, minHeight: 62, borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 }, fieldLabel: { fontSize: 13, fontWeight: "700", marginTop: 2 }, guestInputs: { flexDirection: "row", gap: 10 }, guestInput: { flex: 1, gap: 4 }, input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 15 }, noteInput: { minHeight: 94, textAlignVertical: "top", paddingTop: 11 }, chips: { gap: 8, paddingRight: 4 }, centered: { minHeight: 160, alignItems: "center", justifyContent: "center", gap: 12 }, availableList: { gap: 9 }, availableCard: { borderWidth: 1, borderRadius: 14, padding: 13, flexDirection: "row", alignItems: "center", gap: 12 }, availableCopy: { flex: 1, gap: 3 }, summaryCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 5 }, summaryApartment: { fontSize: 16, fontWeight: "700" }, helper: { fontSize: 12, lineHeight: 17 }, actionRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 5 }, actionGrow: { flex: 1 }, optionList: { gap: 8 }, optionCard: { borderWidth: 1, borderRadius: 12, padding: 12, flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: 52 }, optionCopy: { flex: 1, gap: 3 }, optionTitle: { fontSize: 15, fontWeight: "700" }, optionPrice: { fontSize: 14, fontWeight: "700", textAlign: "right", maxWidth: "42%" }, footer: { borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 8 }, footerTotal: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 10 }, footerAmount: { fontSize: 20, fontWeight: "800" }, footerPending: { flex: 1, textAlign: "right" }, secondaryButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
 });
