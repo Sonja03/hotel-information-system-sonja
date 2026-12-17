@@ -138,8 +138,17 @@ public class SplitBillingService {
     }
 
     BillSplitResponse split(Reservation reservation) {
+        return split(reservation, null);
+    }
+
+    /**
+     * Split of the bill; with {@code penalty} set, every category carries its share of
+     * that penalty, which previews a cancellation before the reservation is closed.
+     */
+    BillSplitResponse split(Reservation reservation, BigDecimal penalty) {
         Integer reservationId = reservation.getReservationId();
-        Map<ChargeCategory, BigDecimal> charges = charges(reservation);
+        Map<ChargeCategory, BigDecimal> charges = penalty == null ? charges(reservation)
+                : shareOf(baseCharges(reservation), money(penalty));
         BigDecimal total = charges.values().stream().reduce(ZERO, BigDecimal::add);
         List<ReservationPayer> payers = payerRepository.findByReservationReservationIdOrderByReservationPayerIdAsc(reservationId);
         List<Payment> payments = paymentRepository.findByReservationReservationIdOrderByRecordedAtDescPaymentIdDesc(reservationId);
@@ -194,13 +203,40 @@ public class SplitBillingService {
         return entry.getReferencedPayment() == null ? null : entry.getReferencedPayment().getPayer();
     }
 
+    /** Primary payer record, or null when the reservation has a single implicit payer. */
+    ReservationPayer primaryPayer(Integer reservationId) {
+        List<ReservationPayer> payers = payerRepository.findByReservationReservationIdOrderByReservationPayerIdAsc(reservationId);
+        return payers.stream().filter(ReservationPayer::isPrimary).findFirst()
+                .orElse(payers.isEmpty() ? null : payers.get(0));
+    }
+
     /** Validates that a payer can receive a payment of the given amount. */
     @Transactional(readOnly = true)
     public ReservationPayer payerForPayment(Integer reservationId, Integer payerId) {
         return payerId == null ? null : requirePayer(reservationId, payerId);
     }
 
+    /**
+     * Balance line of one payer; {@code null} means the payer that receives money taken
+     * without a chosen payer (the primary payer, or the single implicit payer).
+     */
+    BillSplitResponse.PayerBalance balanceOf(BillSplitResponse split, Integer payerId) {
+        return split.payers().stream()
+                .filter(line -> payerId == null ? line.primary() : payerId.equals(line.payerId()))
+                .findFirst()
+                .orElseThrow(() -> new EntityNotFoundException("Payer is not part of this reservation."));
+    }
+
     private Map<ChargeCategory, BigDecimal> charges(Reservation reservation) {
+        Map<ChargeCategory, BigDecimal> charges = baseCharges(reservation);
+        if (CancellationPenaltyService.isClosed(reservation.getStatus())) {
+            return shareOf(charges, reservation.getPenaltyAmount() == null || reservation.getStatus() == ReservationStatus.EXPIRED
+                    ? ZERO : money(reservation.getPenaltyAmount()));
+        }
+        return charges;
+    }
+
+    private Map<ChargeCategory, BigDecimal> baseCharges(Reservation reservation) {
         ReservationPricingResponse pricing = pricingService.pricing(reservation);
         Map<ChargeCategory, BigDecimal> charges = new EnumMap<>(ChargeCategory.class);
         charges.put(ChargeCategory.ACCOMMODATION, money(pricing.accommodationTotal()));
@@ -215,10 +251,6 @@ public class SplitBillingService {
             BigDecimal reduction = discount.min(charges.get(category));
             charges.put(category, charges.get(category).subtract(reduction));
             discount = discount.subtract(reduction);
-        }
-        if (CancellationPenaltyService.isClosed(reservation.getStatus())) {
-            return shareOf(charges, reservation.getPenaltyAmount() == null || reservation.getStatus() == ReservationStatus.EXPIRED
-                    ? ZERO : money(reservation.getPenaltyAmount()));
         }
         return charges;
     }

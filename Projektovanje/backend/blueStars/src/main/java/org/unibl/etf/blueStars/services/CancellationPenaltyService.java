@@ -37,6 +37,7 @@ public class CancellationPenaltyService {
     private final PaymentRepository paymentRepository;
     private final ReservationPricingService pricingService;
     private final CancellationTermsFormatter termsFormatter;
+    private final SplitBillingService splitBillingService;
 
     /** Copies the terms of the tariff (or the default terms) onto a new reservation. */
     public void snapshotTerms(Reservation reservation, RatePlan ratePlan) {
@@ -87,11 +88,24 @@ public class CancellationPenaltyService {
             status = closingStatus;
             penalty = compute(reservation, closingStatus, total);
         }
-        BigDecimal retained = netPaid.min(penalty.amount());
+        // Shares follow the payers' charge categories; totals add up per payer so that
+        // a refund owed to one payer never cancels out a debt of another.
+        var split = settled ? splitBillingService.split(reservation)
+                : splitBillingService.split(reservation, penalty.amount());
+        java.util.List<CancellationQuoteResponse.PayerSettlement> payers = split.payers().stream()
+                .map(line -> new CancellationQuoteResponse.PayerSettlement(line.payerId(), line.name(), line.primary(),
+                        line.due(), line.paid(), line.paid().min(line.due()).max(ZERO),
+                        line.balance().negate().max(ZERO), line.balance().max(ZERO)))
+                .toList();
+        BigDecimal retained = payers.stream().map(CancellationQuoteResponse.PayerSettlement::retainedAmount)
+                .reduce(ZERO, BigDecimal::add);
+        BigDecimal refundDue = payers.stream().map(CancellationQuoteResponse.PayerSettlement::refundDue)
+                .reduce(ZERO, BigDecimal::add);
+        BigDecimal debt = payers.stream().map(CancellationQuoteResponse.PayerSettlement::debt)
+                .reduce(ZERO, BigDecimal::add);
         return new CancellationQuoteResponse(reservationId, status, settled, reservation.getCancellationPolicyName(),
                 termsFormatter.describe(reservation), penalty.daysBeforeArrival(), penalty.amount().signum() == 0,
-                penalty.percent(), total, penalty.amount(), netPaid, retained,
-                netPaid.subtract(penalty.amount()).max(ZERO), penalty.amount().subtract(netPaid).max(ZERO));
+                penalty.percent(), total, penalty.amount(), netPaid, retained, refundDue, debt, payers);
     }
 
     Penalty compute(Reservation reservation, ReservationStatus closingStatus, BigDecimal total) {

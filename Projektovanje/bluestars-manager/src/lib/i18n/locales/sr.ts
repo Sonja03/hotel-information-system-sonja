@@ -184,6 +184,7 @@ const sr: TranslationResource = {
     settlement: 'Obračun otkazivanja',
     penalty: 'Penal ({{percent}} %)',
     retained: 'Hotel zadržava',
+    penaltyShare: 'Udio u penalu',
     refundDue: 'Za povrat',
     debt: 'Dug gosta',
     payers: 'Platioci',

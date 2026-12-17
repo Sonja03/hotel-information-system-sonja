@@ -865,6 +865,19 @@ export interface CancellationQuote {
   retainedAmount: number;
   refundDue: number;
   debt: number;
+  payers: CancellationPayerSettlement[];
+}
+
+/** One payer's part of a cancellation; debts and refunds are never offset between payers. */
+export interface CancellationPayerSettlement {
+  payerId: number | null;
+  name: string;
+  primary: boolean;
+  penaltyShare: number;
+  paid: number;
+  retainedAmount: number;
+  refundDue: number;
+  debt: number;
 }
 
 // Split billing

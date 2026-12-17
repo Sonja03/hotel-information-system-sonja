@@ -23,6 +23,15 @@ public record CancellationQuoteResponse(
         BigDecimal netPaid,
         BigDecimal retainedAmount,
         BigDecimal refundDue,
-        BigDecimal debt
+        BigDecimal debt,
+        java.util.List<PayerSettlement> payers
 ) {
+    /**
+     * One payer's part of the settlement. Debts and refunds are kept per payer and never offset each other.
+     *
+     * @param payerId null for the single implicit payer of a reservation without payer records
+     */
+    public record PayerSettlement(Integer payerId, String name, boolean primary, BigDecimal penaltyShare,
+                                  BigDecimal paid, BigDecimal retainedAmount, BigDecimal refundDue, BigDecimal debt) {
+    }
 }

@@ -365,6 +365,16 @@ export interface CancellationQuoteResponse {
   retainedAmount: Money
   refundDue: Money
   debt: Money
+  payers: Array<{
+    payerId: number | null
+    name: string
+    primary: boolean
+    penaltyShare: Money
+    paid: Money
+    retainedAmount: Money
+    refundDue: Money
+    debt: Money
+  }>
 }
 
 export interface BillSplitResponse {

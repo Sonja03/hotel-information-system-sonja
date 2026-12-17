@@ -62,29 +62,35 @@ public class PaymentService {
         Reservation reservation = lockReservation(reservationId);
         ensureReceiptNotIssued(reservationId);
         BigDecimal amount = money(request.amount());
-        if (reservation.getStatus() == ReservationStatus.CANCELLED
-                || reservation.getStatus() == ReservationStatus.NO_SHOW) {
-            BigDecimal debt = penalty(reservation).subtract(netPaid(reservationId));
-            if (debt.signum() <= 0) {
-                throw new DomainConflictException("A new payment cannot be recorded for a cancelled or no-show reservation.");
+        var payer = splitBillingService.payerForPayment(reservationId, request.payerId());
+        boolean closedStay = reservation.getStatus() == ReservationStatus.CANCELLED
+                || reservation.getStatus() == ReservationStatus.NO_SHOW;
+        if (closedStay) {
+            // Each payer settles only their own share of the penalty; another payer's refund does not offset it.
+            var line = splitBillingService.balanceOf(splitBillingService.split(reservation), request.payerId());
+            if (line.balance().signum() <= 0) {
+                throw new DomainConflictException(line.name() + " owes nothing on this cancelled or no-show reservation.");
             }
-            if (amount.compareTo(debt) > 0) {
-                throw new DomainConflictException("Only the unpaid penalty of " + debt.toPlainString() + " can be collected.");
+            if (amount.compareTo(line.balance()) > 0) {
+                throw new DomainConflictException("Only the unpaid penalty share of " + line.name() + " ("
+                        + line.balance().toPlainString() + ") can be collected.");
             }
         }
         requireOpenDepositDeadline(reservation);
 
         ensureNetWithinObligation(reservation, netPaid(reservationId).add(amount));
-        var payer = splitBillingService.payerForPayment(reservationId, request.payerId());
-        if (payer != null) {
-            var share = splitBillingService.split(reservation).payers().stream()
-                    .filter(item -> payer.getReservationPayerId().equals(item.payerId())).findFirst().orElseThrow();
+        if (payer != null && !closedStay) {
+            var share = splitBillingService.balanceOf(splitBillingService.split(reservation), payer.getReservationPayerId());
             if (amount.compareTo(share.balance()) > 0) {
                 throw new DomainConflictException("The payment exceeds the open balance of " + payer.getName()
                         + " (" + share.balance().max(ZERO).toPlainString() + ").");
             }
         }
 
+        if (closedStay && payer == null) {
+            // Name the payer explicitly so the settlement stays per payer.
+            payer = splitBillingService.primaryPayer(reservationId);
+        }
         Payment payment = new Payment();
         payment.setReservation(reservation);
         payment.setPayer(payer);
@@ -177,10 +183,16 @@ public class PaymentService {
         }
         BigDecimal netBefore = netPaid(reservationId);
         ensureNetWithinObligation(reservation, netBefore.subtract(amount));
-        if (CancellationPenaltyService.isClosed(reservation.getStatus())
-                && netBefore.subtract(amount).compareTo(penalty(reservation).min(netBefore)) < 0) {
-            throw new DomainConflictException("The refund cannot exceed the refundable amount of "
-                    + netBefore.subtract(penalty(reservation)).max(ZERO).toPlainString() + ".");
+        if (CancellationPenaltyService.isClosed(reservation.getStatus())) {
+            // The refund goes back to the payer of the original payment, up to what that payer overpaid.
+            var payer = SplitBillingService.payerOf(original);
+            var line = splitBillingService.balanceOf(splitBillingService.split(reservation),
+                    payer == null ? null : payer.getReservationPayerId());
+            BigDecimal refundable = line.balance().negate().max(ZERO);
+            if (amount.compareTo(refundable) > 0) {
+                throw new DomainConflictException("The refund cannot exceed the refundable amount of "
+                        + refundable.toPlainString() + " for " + line.name() + ".");
+            }
         }
         Payment refund = referencedEntry(
                 reservation, original, PaymentType.REFUND, amount.negate(), request.reason(), actorEmail);
@@ -301,13 +313,28 @@ public class PaymentService {
 
     private PaymentSummaryResponse toSummary(Reservation reservation, BigDecimal netPaid) {
         boolean cancelledStay = CancellationPenaltyService.isClosed(reservation.getStatus());
-        // After a cancellation or no-show the guest owes only the penalty the hotel keeps.
-        BigDecimal penalty = cancelledStay ? penalty(reservation) : ZERO;
-        BigDecimal totalDue = cancelledStay ? penalty : totalDue(reservation);
+        if (!cancelledStay) {
+            BigDecimal totalDue = totalDue(reservation);
+            return new PaymentSummaryResponse(
+                    reservation.getReservationId(), totalDue, netPaid, totalDue.subtract(netPaid).max(ZERO),
+                    deriveStatus(netPaid, totalDue), ZERO, ZERO, ZERO);
+        }
+        // After a cancellation or no-show each payer owes only their share of the penalty.
+        // Debts and refunds are added per payer, so one payer's refund never hides another's debt.
+        BigDecimal penalty = penalty(reservation);
+        BigDecimal outstanding = ZERO;
+        BigDecimal refundDue = ZERO;
+        BigDecimal retained = ZERO;
+        for (var line : splitBillingService.split(reservation).payers()) {
+            outstanding = outstanding.add(line.balance().max(ZERO));
+            refundDue = refundDue.add(line.balance().negate().max(ZERO));
+            retained = retained.add(line.paid().min(line.due()).max(ZERO));
+        }
         return new PaymentSummaryResponse(
-                reservation.getReservationId(), totalDue, netPaid, totalDue.subtract(netPaid).max(ZERO),
-                deriveStatus(netPaid, totalDue), cancelledStay ? netPaid.subtract(penalty).max(ZERO) : ZERO,
-                penalty, cancelledStay ? netPaid.min(penalty) : ZERO);
+                reservation.getReservationId(), penalty, netPaid, outstanding,
+                outstanding.signum() == 0 ? deriveStatus(netPaid, penalty)
+                        : deriveStatus(penalty.subtract(outstanding), penalty),
+                refundDue, penalty, retained);
     }
 
     private static BigDecimal penalty(Reservation reservation) {

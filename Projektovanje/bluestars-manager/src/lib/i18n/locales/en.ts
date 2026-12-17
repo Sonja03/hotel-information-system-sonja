@@ -182,6 +182,7 @@ const en = {
     settlement: 'Cancellation settlement',
     penalty: 'Penalty ({{percent}} %)',
     retained: 'Hotel keeps',
+    penaltyShare: 'Penalty share',
     refundDue: 'To refund',
     debt: 'Guest owes',
     payers: 'Payers',

@@ -1050,7 +1050,10 @@
       "refund": "Za povrat",
       "debt": "Gost duguje",
       "settlementTitle": "Obračun otkazivanja",
-      "ledgerHint": "Povrat i naplatu duga evidentirajte u knjizi uplata."
+      "ledgerHint": "Povrat i naplatu duga evidentirajte u knjizi uplata.",
+      "perPayer": "Po platiocu",
+      "share": "Udio u penalu",
+      "payerSettled": "Izmireno"
     },
     "payers": {
       "title": "Platioci",

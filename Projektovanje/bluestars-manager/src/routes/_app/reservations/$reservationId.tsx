@@ -182,6 +182,20 @@ function ReservationDetailPage() {
             <MoneyRow label={t('reservations.retained')} value={settlement.data.retainedAmount} />
             <MoneyRow label={t('reservations.refundDue')} value={settlement.data.refundDue} />
             <MoneyRow label={t('reservations.debt')} value={settlement.data.debt} />
+            {settlement.data.payers.length > 1 ? (
+              <ul className="mt-2 space-y-1 border-t border-gray-100 pt-2">
+                {settlement.data.payers.map((payer) => (
+                  <li key={payer.payerId ?? 'single'} className="flex flex-wrap justify-between gap-2">
+                    <span className="font-medium text-gray-800">{payer.name}</span>
+                    <span className="text-gray-600">
+                      {t('reservations.penaltyShare')} <Money value={payer.penaltyShare} /> · {t('reservations.netPaid')}{' '}
+                      <Money value={payer.paid} /> · {t('reservations.refundDue')} <Money value={payer.refundDue} /> ·{' '}
+                      {t('reservations.debt')} <Money value={payer.debt} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         </Card>
       ) : null}

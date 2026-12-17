@@ -41,6 +41,18 @@ function SettlementRows({ quote }: { quote: CancellationQuote }) {
     <SalesRow label={t("reservationSales.cancellation.retained")} value={formatMoney(quote.retainedAmount, currency)} />
     <SalesRow label={t("reservationSales.cancellation.refund")} value={formatMoney(quote.refundDue, currency)} strong />
     {quote.debt > 0 ? <SalesRow label={t("reservationSales.cancellation.debt")} value={formatMoney(quote.debt, currency)} strong color={Colors.error} /> : null}
+    {quote.payers.length > 1 ? <View style={{ gap: 6, marginTop: 4 }}>
+      <Text style={{ color: Colors.textPrimary, fontWeight: "700" }}>{t("reservationSales.cancellation.perPayer")}</Text>
+      {quote.payers.map((payer) => <View key={payer.payerId ?? "single"}
+        style={{ borderTopWidth: 1, borderColor: Colors.divider, paddingTop: 6, gap: 3 }}>
+        <Text style={{ color: Colors.textPrimary, fontWeight: "700" }}>{payer.name}</Text>
+        <SalesRow label={t("reservationSales.cancellation.share")} value={formatMoney(payer.penaltyShare, currency)} />
+        <SalesRow label={t("reservationSales.cancellation.paid")} value={formatMoney(payer.paid, currency)} />
+        {payer.refundDue > 0 ? <SalesRow label={t("reservationSales.cancellation.refund")} value={formatMoney(payer.refundDue, currency)} strong /> : null}
+        {payer.debt > 0 ? <SalesRow label={t("reservationSales.cancellation.debt")} value={formatMoney(payer.debt, currency)} strong color={Colors.error} /> : null}
+        {payer.refundDue === 0 && payer.debt === 0 ? <Text style={{ color: Colors.success }}>{t("reservationSales.cancellation.payerSettled")}</Text> : null}
+      </View>)}
+    </View> : null}
   </View>;
 }
 

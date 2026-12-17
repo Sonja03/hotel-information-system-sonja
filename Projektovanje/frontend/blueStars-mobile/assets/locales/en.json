@@ -1050,7 +1050,10 @@
       "refund": "To refund",
       "debt": "Guest owes",
       "settlementTitle": "Cancellation settlement",
-      "ledgerHint": "Record the refund or the collected debt in the payment ledger."
+      "ledgerHint": "Record the refund or the collected debt in the payment ledger.",
+      "perPayer": "Per payer",
+      "share": "Penalty share",
+      "payerSettled": "Settled"
     },
     "payers": {
       "title": "Payers",

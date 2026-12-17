@@ -117,11 +117,11 @@ class B20CancellationPenaltyIntegrationTest {
         assertThat(penaltyService.quote(booking.reservationId(), null).debt()).isEqualByComparingTo("80.00");
 
         assertThatThrownBy(() -> paymentService.record(booking.reservationId(), payment("90.00"), f.email()))
-                .hasMessageContaining("unpaid penalty of 80.00");
+                .hasMessageContaining("unpaid penalty share of Nosilac rezervacije (80.00)");
         paymentService.record(booking.reservationId(), payment("80.00"), f.email());
         assertThat(paymentService.summary(booking.reservationId()).outstandingBalance()).isEqualByComparingTo("0.00");
         assertThatThrownBy(() -> paymentService.record(booking.reservationId(), payment("1.00"), f.email()))
-                .hasMessageContaining("cannot be recorded");
+                .hasMessageContaining("owes nothing");
         // The database enforces the same limit for direct writes.
         assertThatThrownBy(() -> jdbcTemplate.update("""
                 insert into efikas.payment ("ReservationId", "Type", "Amount", "Reason", "RecordedBy")
