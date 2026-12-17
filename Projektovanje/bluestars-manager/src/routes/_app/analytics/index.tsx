@@ -119,29 +119,20 @@ function AnalyticsBody({ data }: { data: AnalyticsResponse }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <StatCard label={t('analytics.revenue')} value={<Money value={financial.revenue} />} />
-        <StatCard label={t('analytics.expenses')} value={<Money value={financial.operationalExpenses} />} />
-        <StatCard label={t('analytics.netResult')} value={<Money value={financial.netResult} />} />
         <StatCard label={t('analytics.averageReservationValue')} value={<Money value={financial.averageReservationValue} />} />
         <StatCard label={t('analytics.paidAmount')} value={<Money value={financial.paidAmount} />} />
         <StatCard label={t('analytics.unpaidAmount')} value={<Money value={financial.unpaidAmount} />} />
-        <StatCard label={t('analytics.damageCount')} value={String(financial.damageCount)} />
-        <StatCard label={t('analytics.confirmedDamageAmount')} value={<Money value={financial.confirmedDamageAmount} />} />
       </div>
 
       <Card title={t('analytics.dailyTrend')}>
         <DailyTrendChart points={financial.dailyTrend} />
       </Card>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card title={t('analytics.revenueByType')}>
-          <MoneyList items={financial.revenueByApartmentType} />
-        </Card>
-        <Card title={t('analytics.expensesByCategory')}>
-          <MoneyList items={financial.expensesByCategory} />
-        </Card>
-      </div>
+      <Card title={t('analytics.revenueByType')}>
+        <MoneyList items={financial.revenueByApartmentType} />
+      </Card>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <StatCard label={t('analytics.reservationCount')} value={String(reservations.reservationCount)} />
@@ -281,7 +272,7 @@ function DailyTrendChart({ points }: { points: DailyFinancialPoint[] }) {
   if (recent.length === 0) return <EmptyNote />
   const max = Math.max(
     1,
-    ...recent.map((point) => Math.max(Number(point.revenue), Number(point.operationalExpenses))),
+    ...recent.map((point) => Number(point.revenue)),
   )
   return (
     <div className="flex items-end gap-1 overflow-x-auto pb-1">
@@ -289,16 +280,12 @@ function DailyTrendChart({ points }: { points: DailyFinancialPoint[] }) {
         <div
           key={point.date}
           className="flex min-w-8 flex-1 flex-col items-center gap-1"
-          title={`${formatDate(point.date)} · ${formatMoney(point.revenue)} / ${formatMoney(point.operationalExpenses)}`}
+          title={`${formatDate(point.date)} · ${formatMoney(point.revenue)}`}
         >
           <div className="flex h-28 w-full items-end justify-center gap-0.5">
             <div
-              className="w-2/5 rounded-t bg-blue-500"
+              className="w-3/5 rounded-t bg-blue-500"
               style={{ height: `${(Number(point.revenue) / max) * 100}%` }}
-            />
-            <div
-              className="w-2/5 rounded-t bg-gray-300"
-              style={{ height: `${(Number(point.operationalExpenses) / max) * 100}%` }}
             />
           </div>
           <span className="text-[10px] text-gray-500">{formatShortDate(point.date)}</span>

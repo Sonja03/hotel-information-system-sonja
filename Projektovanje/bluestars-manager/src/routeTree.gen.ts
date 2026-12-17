@@ -19,12 +19,9 @@ import { Route as AppApartmentsTypesRouteImport } from './routes/_app/apartments
 import { Route as AppAuditIndexRouteImport } from './routes/_app/audit/index'
 import { Route as AppBooksIndexRouteImport } from './routes/_app/books/index'
 import { Route as AppCatalogIndexRouteImport } from './routes/_app/catalog/index'
-import { Route as AppDamagesIndexRouteImport } from './routes/_app/damages/index'
 import { Route as AppEmployeesIndexRouteImport } from './routes/_app/employees/index'
 import { Route as AppEmployeesAvailabilityRouteImport } from './routes/_app/employees/availability'
 import { Route as AppEmployeesLeaveRequestsRouteImport } from './routes/_app/employees/leave-requests'
-import { Route as AppExpensesIndexRouteImport } from './routes/_app/expenses/index'
-import { Route as AppExpensesCategoriesRouteImport } from './routes/_app/expenses/categories'
 import { Route as AppNotificationsIndexRouteImport } from './routes/_app/notifications/index'
 import { Route as AppReservationsIndexRouteImport } from './routes/_app/reservations/index'
 import { Route as AppReservationsReservationIdRouteImport } from './routes/_app/reservations/$reservationId'
@@ -83,11 +80,6 @@ const AppCatalogIndexRoute = AppCatalogIndexRouteImport.update({
   path: '/catalog/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppDamagesIndexRoute = AppDamagesIndexRouteImport.update({
-  id: '/damages/',
-  path: '/damages/',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppEmployeesIndexRoute = AppEmployeesIndexRouteImport.update({
   id: '/employees/',
   path: '/employees/',
@@ -105,16 +97,6 @@ const AppEmployeesLeaveRequestsRoute =
     path: '/employees/leave-requests',
     getParentRoute: () => AppRoute,
   } as any)
-const AppExpensesIndexRoute = AppExpensesIndexRouteImport.update({
-  id: '/expenses/',
-  path: '/expenses/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppExpensesCategoriesRoute = AppExpensesCategoriesRouteImport.update({
-  id: '/expenses/categories',
-  path: '/expenses/categories',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppNotificationsIndexRoute = AppNotificationsIndexRouteImport.update({
   id: '/notifications/',
   path: '/notifications/',
@@ -159,7 +141,6 @@ export interface FileRoutesByFullPath {
   '/apartments/types': typeof AppApartmentsTypesRoute
   '/employees/availability': typeof AppEmployeesAvailabilityRoute
   '/employees/leave-requests': typeof AppEmployeesLeaveRequestsRoute
-  '/expenses/categories': typeof AppExpensesCategoriesRoute
   '/reservations/$reservationId': typeof AppReservationsReservationIdRoute
   '/reservations/new': typeof AppReservationsNewRoute
   '/tasks/$taskId': typeof AppTasksTaskIdRoute
@@ -168,9 +149,7 @@ export interface FileRoutesByFullPath {
   '/audit/': typeof AppAuditIndexRoute
   '/books/': typeof AppBooksIndexRoute
   '/catalog/': typeof AppCatalogIndexRoute
-  '/damages/': typeof AppDamagesIndexRoute
   '/employees/': typeof AppEmployeesIndexRoute
-  '/expenses/': typeof AppExpensesIndexRoute
   '/notifications/': typeof AppNotificationsIndexRoute
   '/reservations/': typeof AppReservationsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
@@ -183,7 +162,6 @@ export interface FileRoutesByTo {
   '/apartments/types': typeof AppApartmentsTypesRoute
   '/employees/availability': typeof AppEmployeesAvailabilityRoute
   '/employees/leave-requests': typeof AppEmployeesLeaveRequestsRoute
-  '/expenses/categories': typeof AppExpensesCategoriesRoute
   '/reservations/$reservationId': typeof AppReservationsReservationIdRoute
   '/reservations/new': typeof AppReservationsNewRoute
   '/tasks/$taskId': typeof AppTasksTaskIdRoute
@@ -192,9 +170,7 @@ export interface FileRoutesByTo {
   '/audit': typeof AppAuditIndexRoute
   '/books': typeof AppBooksIndexRoute
   '/catalog': typeof AppCatalogIndexRoute
-  '/damages': typeof AppDamagesIndexRoute
   '/employees': typeof AppEmployeesIndexRoute
-  '/expenses': typeof AppExpensesIndexRoute
   '/notifications': typeof AppNotificationsIndexRoute
   '/reservations': typeof AppReservationsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
@@ -209,7 +185,6 @@ export interface FileRoutesById {
   '/_app/apartments/types': typeof AppApartmentsTypesRoute
   '/_app/employees/availability': typeof AppEmployeesAvailabilityRoute
   '/_app/employees/leave-requests': typeof AppEmployeesLeaveRequestsRoute
-  '/_app/expenses/categories': typeof AppExpensesCategoriesRoute
   '/_app/reservations/$reservationId': typeof AppReservationsReservationIdRoute
   '/_app/reservations/new': typeof AppReservationsNewRoute
   '/_app/tasks/$taskId': typeof AppTasksTaskIdRoute
@@ -218,9 +193,7 @@ export interface FileRoutesById {
   '/_app/audit/': typeof AppAuditIndexRoute
   '/_app/books/': typeof AppBooksIndexRoute
   '/_app/catalog/': typeof AppCatalogIndexRoute
-  '/_app/damages/': typeof AppDamagesIndexRoute
   '/_app/employees/': typeof AppEmployeesIndexRoute
-  '/_app/expenses/': typeof AppExpensesIndexRoute
   '/_app/notifications/': typeof AppNotificationsIndexRoute
   '/_app/reservations/': typeof AppReservationsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
@@ -235,7 +208,6 @@ export interface FileRouteTypes {
     | '/apartments/types'
     | '/employees/availability'
     | '/employees/leave-requests'
-    | '/expenses/categories'
     | '/reservations/$reservationId'
     | '/reservations/new'
     | '/tasks/$taskId'
@@ -244,9 +216,7 @@ export interface FileRouteTypes {
     | '/audit/'
     | '/books/'
     | '/catalog/'
-    | '/damages/'
     | '/employees/'
-    | '/expenses/'
     | '/notifications/'
     | '/reservations/'
     | '/settings/'
@@ -259,7 +229,6 @@ export interface FileRouteTypes {
     | '/apartments/types'
     | '/employees/availability'
     | '/employees/leave-requests'
-    | '/expenses/categories'
     | '/reservations/$reservationId'
     | '/reservations/new'
     | '/tasks/$taskId'
@@ -268,9 +237,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/books'
     | '/catalog'
-    | '/damages'
     | '/employees'
-    | '/expenses'
     | '/notifications'
     | '/reservations'
     | '/settings'
@@ -284,7 +251,6 @@ export interface FileRouteTypes {
     | '/_app/apartments/types'
     | '/_app/employees/availability'
     | '/_app/employees/leave-requests'
-    | '/_app/expenses/categories'
     | '/_app/reservations/$reservationId'
     | '/_app/reservations/new'
     | '/_app/tasks/$taskId'
@@ -293,9 +259,7 @@ export interface FileRouteTypes {
     | '/_app/audit/'
     | '/_app/books/'
     | '/_app/catalog/'
-    | '/_app/damages/'
     | '/_app/employees/'
-    | '/_app/expenses/'
     | '/_app/notifications/'
     | '/_app/reservations/'
     | '/_app/settings/'
@@ -379,13 +343,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCatalogIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/damages/': {
-      id: '/_app/damages/'
-      path: '/damages'
-      fullPath: '/damages/'
-      preLoaderRoute: typeof AppDamagesIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/employees/': {
       id: '/_app/employees/'
       path: '/employees'
@@ -405,20 +362,6 @@ declare module '@tanstack/react-router' {
       path: '/employees/leave-requests'
       fullPath: '/employees/leave-requests'
       preLoaderRoute: typeof AppEmployeesLeaveRequestsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/expenses/': {
-      id: '/_app/expenses/'
-      path: '/expenses'
-      fullPath: '/expenses/'
-      preLoaderRoute: typeof AppExpensesIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/expenses/categories': {
-      id: '/_app/expenses/categories'
-      path: '/expenses/categories'
-      fullPath: '/expenses/categories'
-      preLoaderRoute: typeof AppExpensesCategoriesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/notifications/': {
@@ -479,7 +422,6 @@ interface AppRouteChildren {
   AppApartmentsTypesRoute: typeof AppApartmentsTypesRoute
   AppEmployeesAvailabilityRoute: typeof AppEmployeesAvailabilityRoute
   AppEmployeesLeaveRequestsRoute: typeof AppEmployeesLeaveRequestsRoute
-  AppExpensesCategoriesRoute: typeof AppExpensesCategoriesRoute
   AppReservationsReservationIdRoute: typeof AppReservationsReservationIdRoute
   AppReservationsNewRoute: typeof AppReservationsNewRoute
   AppTasksTaskIdRoute: typeof AppTasksTaskIdRoute
@@ -488,9 +430,7 @@ interface AppRouteChildren {
   AppAuditIndexRoute: typeof AppAuditIndexRoute
   AppBooksIndexRoute: typeof AppBooksIndexRoute
   AppCatalogIndexRoute: typeof AppCatalogIndexRoute
-  AppDamagesIndexRoute: typeof AppDamagesIndexRoute
   AppEmployeesIndexRoute: typeof AppEmployeesIndexRoute
-  AppExpensesIndexRoute: typeof AppExpensesIndexRoute
   AppNotificationsIndexRoute: typeof AppNotificationsIndexRoute
   AppReservationsIndexRoute: typeof AppReservationsIndexRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
@@ -503,7 +443,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppApartmentsTypesRoute: AppApartmentsTypesRoute,
   AppEmployeesAvailabilityRoute: AppEmployeesAvailabilityRoute,
   AppEmployeesLeaveRequestsRoute: AppEmployeesLeaveRequestsRoute,
-  AppExpensesCategoriesRoute: AppExpensesCategoriesRoute,
   AppReservationsReservationIdRoute: AppReservationsReservationIdRoute,
   AppReservationsNewRoute: AppReservationsNewRoute,
   AppTasksTaskIdRoute: AppTasksTaskIdRoute,
@@ -512,9 +451,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAuditIndexRoute: AppAuditIndexRoute,
   AppBooksIndexRoute: AppBooksIndexRoute,
   AppCatalogIndexRoute: AppCatalogIndexRoute,
-  AppDamagesIndexRoute: AppDamagesIndexRoute,
   AppEmployeesIndexRoute: AppEmployeesIndexRoute,
-  AppExpensesIndexRoute: AppExpensesIndexRoute,
   AppNotificationsIndexRoute: AppNotificationsIndexRoute,
   AppReservationsIndexRoute: AppReservationsIndexRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,

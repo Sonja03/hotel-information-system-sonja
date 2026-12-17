@@ -46,6 +46,18 @@ function LoginPage() {
   const navigate = useNavigate()
   const { redirect: redirectTo } = Route.useSearch()
   const [serverError, setServerError] = useState<string | null>(null)
+  // The server-rendered form is inert until the page is interactive, so it cannot be sent natively.
+  const [hydrated, setHydrated] = useState(false)
+  useEffect(() => {
+    setHydrated(true)
+    // Credentials must never stay in the address bar, even if an old link or a native submit put them there.
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('password') || url.searchParams.has('email')) {
+      url.searchParams.delete('password')
+      url.searchParams.delete('email')
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+    }
+  }, [])
   useRestoreStoredLocale()
   const loginSchema = useMemo(() => makeLoginSchema(t), [t])
 
@@ -84,7 +96,17 @@ function LoginPage() {
           <LanguageSwitcher />
         </div>
         <p className="mt-1 text-sm text-gray-500">{t('auth.signInSubtitle')}</p>
-        <form className="mt-6 space-y-4" onSubmit={onSubmit}>
+        <form
+          className="mt-6 space-y-4"
+          method="post"
+          action="about:blank"
+          noValidate
+          aria-busy={!hydrated}
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (hydrated) void onSubmit(event)
+          }}
+        >
           <Field label={t('auth.email')} htmlFor="email" error={errors.email?.message}>
             <Input
               id="email"
@@ -98,7 +120,7 @@ function LoginPage() {
             <Input id="password" type="password" autoComplete="current-password" {...register('password')} />
           </Field>
           {serverError ? <p className="text-sm text-red-600">{serverError}</p> : null}
-          <Button type="submit" loading={isSubmitting} className="w-full">
+          <Button type="submit" loading={isSubmitting} disabled={!hydrated} className="w-full">
             {t('auth.signIn')}
           </Button>
         </form>

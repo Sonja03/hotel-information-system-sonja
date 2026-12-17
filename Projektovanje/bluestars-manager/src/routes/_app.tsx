@@ -25,11 +25,40 @@ function AppLayout() {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const drawerRef = useRef<HTMLElement>(null)
+  const wasOpen = useRef(false)
   useEffect(() => {
-    if (!menuOpen) return
+    if (!menuOpen) {
+      // Focus goes back to the Menu button whenever the drawer closes.
+      if (wasOpen.current) menuButtonRef.current?.focus()
+      wasOpen.current = false
+      return
+    }
+    wasOpen.current = true
     closeRef.current?.focus()
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMenuOpen(false)
+        return
+      }
+      if (event.key !== 'Tab' || !drawerRef.current) return
+      // Keep keyboard focus inside the open drawer.
+      const focusable = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+      )
+      if (focusable.length === 0) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      const active = document.activeElement
+      if (event.shiftKey && (active === first || !drawerRef.current.contains(active))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (active === last || !drawerRef.current.contains(active))) {
+        event.preventDefault()
+        first.focus()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -54,7 +83,6 @@ function AppLayout() {
       | '/notifications'
     label: string
   }> = [
-    // Expenses and damages are outside the agreed scope, so they are not offered in the menu.
     { to: '/', label: t('nav.dashboard') },
     { to: '/apartments', label: t('nav.apartments') },
     { to: '/reservations', label: t('nav.reservations') },
@@ -96,13 +124,9 @@ function AppLayout() {
       </aside>
       {menuOpen ? (
         <div className="fixed inset-0 z-40 md:hidden">
-          <button
-            type="button"
-            aria-label={t('nav.closeMenu')}
-            className="absolute inset-0 bg-gray-900/40"
-            onClick={() => setMenuOpen(false)}
-          />
+          <div aria-hidden="true" className="absolute inset-0 bg-gray-900/40" onClick={() => setMenuOpen(false)} />
           <aside
+            ref={drawerRef}
             id="mobile-menu"
             role="dialog"
             aria-modal="true"
@@ -129,6 +153,7 @@ function AppLayout() {
         <header className="flex items-center justify-between gap-2 border-b border-gray-200 bg-white px-4 py-3 md:px-6">
           <div className="flex items-center gap-2">
             <button
+              ref={menuButtonRef}
               type="button"
               aria-expanded={menuOpen}
               aria-controls="mobile-menu"

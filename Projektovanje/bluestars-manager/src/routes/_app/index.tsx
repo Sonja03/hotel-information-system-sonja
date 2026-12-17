@@ -61,10 +61,8 @@ function DashboardPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold text-gray-900">{t('dashboard.title')}</h1>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard label={t('dashboard.revenue')} value={<Money value={financial.revenue} />} />
-        <StatCard label={t('dashboard.expenses')} value={<Money value={financial.operationalExpenses} />} />
-        <StatCard label={t('dashboard.netResult')} value={<Money value={financial.netResult} />} />
         <StatCard label={t('dashboard.reservations')} value={String(reservations.reservationCount)} />
         <StatCard label={t('dashboard.occupancy')} value={formatPercent(reservations.occupancyPercentage)} />
         <StatCard label={t('dashboard.presentWorkers')} value={String(workforce.presentWorkers)} />
@@ -106,20 +104,12 @@ function DashboardPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card title={t('dashboard.revenueByType')}>
-          <NameValueList
-            items={financial.revenueByApartmentType.map((item) => ({ name: item.name, value: item.amount }))}
-            money
-          />
-        </Card>
-        <Card title={t('dashboard.expensesByCategory')}>
-          <NameValueList
-            items={financial.expensesByCategory.map((item) => ({ name: item.name, value: item.amount }))}
-            money
-          />
-        </Card>
-      </div>
+      <Card title={t('dashboard.revenueByType')}>
+        <NameValueList
+          items={financial.revenueByApartmentType.map((item) => ({ name: item.name, value: item.amount }))}
+          money
+        />
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card title={t('dashboard.dirtyApartments')}>
@@ -137,9 +127,6 @@ function DashboardPage() {
               <div className="text-xs text-gray-500">{formatDate(day.date)}</div>
               <div className="font-medium text-gray-900">
                 <Money value={day.revenue} />
-              </div>
-              <div className="text-xs text-gray-500">
-                <Money value={day.operationalExpenses} />
               </div>
             </li>
           ))}
