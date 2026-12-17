@@ -2,7 +2,8 @@ import { FilterChip } from "./ReservationWorkflowUi";
 import { useTheme } from "@/src/providers/ThemeProvider";
 import { BOOKING_SOURCES, BookingContact } from "@/src/types/types";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { BookingField, BookingInput } from "./bookingFieldErrors";
 
 type BookingTextField = Exclude<keyof BookingContact, "source">;
 
@@ -15,22 +16,8 @@ export function ReservationContactFields({ value, onChange, customRate }: {
   const { t } = useTranslation();
 
   function field(key: BookingTextField, label: string, maxLength: number, placeholder?: string) {
-    return (
-      <View style={styles.field}>
-        <Text style={{ color: Colors.textSecondary }}>{label}</Text>
-        <TextInput
-          value={value[key] ?? ""}
-          onChangeText={(text) => onChange({ ...value, [key]: text })}
-          accessibilityLabel={label}
-          placeholder={placeholder}
-          placeholderTextColor={Colors.tertiary}
-          autoCapitalize={key === "email" ? "none" : "sentences"}
-          keyboardType={key === "email" ? "email-address" : key === "phone" ? "phone-pad" : "default"}
-          maxLength={maxLength}
-          style={[styles.input, { color: Colors.textPrimary, backgroundColor: Colors.background, borderColor: Colors.divider }]}
-        />
-      </View>
-    );
+    return <ContactInput key={key} field={key} label={label} maxLength={maxLength} placeholder={placeholder}
+      value={value[key] ?? ""} onChangeText={(text) => onChange({ ...value, [key]: text })} />;
   }
 
   return (
@@ -49,8 +36,8 @@ export function ReservationContactFields({ value, onChange, customRate }: {
       {field("payerName", t("reservationWorkflow.booking.payer"), 120)}
       {field("externalReference", t("reservationWorkflow.booking.externalReference"), 80)}
       <View style={styles.times}>
-        {field("expectedArrival", t("reservationWorkflow.booking.expectedArrival"), 5, "14:00")}
-        {field("expectedDeparture", t("reservationWorkflow.booking.expectedDeparture"), 5, "11:00")}
+        <View style={styles.timeCell}>{field("expectedArrival", t("reservationWorkflow.booking.expectedArrival"), 5, "14:00")}</View>
+        <View style={styles.timeCell}>{field("expectedDeparture", t("reservationWorkflow.booking.expectedDeparture"), 5, "11:00")}</View>
       </View>
       {field("specialRequests", t("reservationWorkflow.booking.specialRequests"), 300)}
       {customRate && field("rateOverrideReason", t("reservationWorkflow.booking.rateOverrideReason"), 150)}
@@ -58,9 +45,27 @@ export function ReservationContactFields({ value, onChange, customRate }: {
   );
 }
 
+function ContactInput({ field, label, value, onChangeText, maxLength, placeholder }: {
+  field: BookingTextField; label: string; value: string; onChangeText: (text: string) => void; maxLength: number; placeholder?: string;
+}) {
+  const { Colors } = useTheme();
+  return (
+    <View style={styles.field}>
+      <Text style={{ color: Colors.textSecondary }}>{label}</Text>
+      <BookingInput field={field as BookingField} value={value} onChangeText={onChangeText} accessibilityLabel={label}
+        placeholder={placeholder} maxLength={maxLength}
+        autoCapitalize={field === "email" ? "none" : "sentences"}
+        keyboardType={field === "email" ? "email-address" : field === "phone" ? "phone-pad" : "default"}
+        extraStyle={styles.input} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   group: { gap: 10 },
-  field: { gap: 4, flex: 1 },
+  // No flex here: in a column a flex basis of 0 lets the error text overlap the next field.
+  field: { gap: 4 },
+  timeCell: { flex: 1 },
   title: { fontSize: 18, fontWeight: "700" },
   choices: { gap: 8, alignItems: "center" }, choiceScroll: { flexGrow: 0 },
   times: { flexDirection: "row", gap: 10 },

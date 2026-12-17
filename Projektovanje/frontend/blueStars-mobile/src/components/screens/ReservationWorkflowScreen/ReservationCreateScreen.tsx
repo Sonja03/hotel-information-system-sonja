@@ -19,7 +19,7 @@ import { AvailableApartment, BookingContact, ExtraService, RatePlan, Reservation
 import { getUserFacingErrorMessage } from "@/src/util/apiError";
 import { isAxiosError } from "axios";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Calendar } from "react-native-calendars";
@@ -29,6 +29,7 @@ import { parsePositiveId } from "@/src/util/idParams";
 import { reservationOfferService, reservationSalesQueryKeys } from "@/src/api/services/reservationSalesService";
 import { ReservationContactFields } from "./ReservationContactFields";
 import { ReservationPriceBreakdown } from "./ReservationPriceBreakdown";
+import { BookingField, BookingFieldErrorsProvider, BookingInput, BOOKING_FIELD_ORDER, serverField, useBookingFieldErrors } from "./bookingFieldErrors";
 
 type FormStep = 1 | 2 | 3;
 type DateField = "checkIn" | "checkOut";
@@ -64,6 +65,16 @@ export default function ReservationCreateScreen() {
   const [note, setNote] = useState("");
   const [contact, setContact] = useState<BookingContact>({ source: "RECEPTION", holderName: "" });
   const [formError, setFormError] = useState("");
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  // Once the user edits the field the message points at, the copy next to the button goes too.
+  const fieldErrors = useBookingFieldErrors(scrollRef, contentRef, () => setFormError(""));
+  /** A field-level problem: message under the field and next to the button, focus on the field. */
+  const fail = (field: BookingField, message: string): null => {
+    setFormError(message);
+    fieldErrors.show(field, message);
+    return null;
+  };
   const [acceptedQuote, setAcceptedQuote] = useState<{ key: string; price: ReservationPricing }>();
   const [loadedWaitlistId, setLoadedWaitlistId] = useState<number>();
   const waitlist = useQuery({
@@ -203,16 +214,25 @@ export default function ReservationCreateScreen() {
         setFormError(t("reservationWorkflow.booking.priceChanged"));
         break;
       case "RESERVATION_PROMOTION_INVALID":
-        setFormError(t("reservationWorkflow.booking.promotionInvalid"));
+        fail("promotionCode", t("reservationWorkflow.booking.promotionInvalid"));
         break;
       case "RESERVATION_VOUCHER_INVALID":
-        setFormError(t("reservationWorkflow.booking.voucherInvalid"));
+        fail("voucherCode", t("reservationWorkflow.booking.voucherInvalid"));
         break;
       case "RESERVATION_DEPOSIT_EXCEEDS_TOTAL":
-        setFormError(t("reservationWorkflow.booking.depositExceedsTotal"));
+        fail("deposit", t("reservationWorkflow.booking.depositExceedsTotal"));
         break;
-      default:
-        setFormError(getUserFacingErrorMessage(error, t("reservationWorkflow.errors.create")));
+      default: {
+        // A rejected field from server validation is shown on that field, the first one on screen first.
+        const violations: { field?: string }[] = isAxiosError(error) ? error.response?.data?.violations ?? [] : [];
+        const fields = violations.map((violation) => serverField(violation.field)).filter((field): field is BookingField => Boolean(field));
+        const first = BOOKING_FIELD_ORDER.find((field) => fields.includes(field));
+        if (first) {
+          fail(first, t("reservationWorkflow.booking.fieldRejected"));
+        } else {
+          setFormError(getUserFacingErrorMessage(error, t("reservationWorkflow.errors.create")));
+        }
+      }
     }
     setAcceptedQuote(undefined);
   };
@@ -227,36 +247,35 @@ export default function ReservationCreateScreen() {
       return null;
     }
     if (hasCustomRate && !isValidDecimalAmount(normalizedNightlyRate)) {
-      setFormError(t("reservationWorkflow.validation.nightlyRate"));
-      return null;
+      return fail("nightlyRate", t("reservationWorkflow.validation.nightlyRate"));
     }
     if (hasDepositRequired && (!isValidDecimalAmount(normalizedDepositRequired) || Number(normalizedDepositRequired) <= 0)) {
-      setFormError(t("reservationWorkflow.validation.deposit"));
-      return null;
+      return fail("deposit", t("reservationWorkflow.validation.deposit"));
     }
     if (note.length > 256) {
-      setFormError(t("reservationWorkflow.validation.note"));
-      return null;
+      return fail("note", t("reservationWorkflow.validation.note"));
     }
-    if (!contact.holderName.trim() || (contact.source !== "WALK_IN" && !contact.phone?.trim() && !contact.email?.trim())) {
-      setFormError(t("reservationWorkflow.booking.contactRequired"));
-      return null;
+    if (!contact.holderName.trim()) {
+      return fail("holderName", t("reservationWorkflow.booking.contactRequired"));
+    }
+    if (contact.source !== "WALK_IN" && !contact.phone?.trim() && !contact.email?.trim()) {
+      return fail("phone", t("reservationWorkflow.booking.contactRequired"));
     }
     if (contact.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim())) {
-      setFormError(t("reservationWorkflow.booking.invalidEmail"));
-      return null;
+      return fail("email", t("reservationWorkflow.booking.invalidEmail"));
     }
     if ((contact.source === "BOOKING_COM" || contact.source === "EXPEDIA") && !contact.externalReference?.trim()) {
-      setFormError(t("reservationWorkflow.booking.referenceRequired"));
-      return null;
+      return fail("externalReference", t("reservationWorkflow.booking.referenceRequired"));
     }
-    if ([contact.expectedArrival, contact.expectedDeparture].some((value) => value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value))) {
-      setFormError(t("reservationWorkflow.booking.invalidTime"));
-      return null;
+    const invalidTime = (value?: string) => Boolean(value) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value ?? "");
+    if (invalidTime(contact.expectedArrival)) {
+      return fail("expectedArrival", t("reservationWorkflow.booking.invalidTime"));
+    }
+    if (invalidTime(contact.expectedDeparture)) {
+      return fail("expectedDeparture", t("reservationWorkflow.booking.invalidTime"));
     }
     if (hasCustomRate && !contact.rateOverrideReason?.trim()) {
-      setFormError(t("reservationWorkflow.booking.overrideReasonRequired"));
-      return null;
+      return fail("rateOverrideReason", t("reservationWorkflow.booking.overrideReasonRequired"));
     }
 
     const extraServices = selectedExtraServiceIds.map((extraServiceId) => ({
@@ -264,8 +283,7 @@ export default function ReservationCreateScreen() {
       quantity: Number(extraQuantities[extraServiceId] ?? "1"),
     }));
     if (extraServices.some(({ quantity }) => !Number.isInteger(quantity) || quantity <= 0)) {
-      setFormError(t("reservationWorkflow.booking.invalidQuantity"));
-      return null;
+      return fail("quantity", t("reservationWorkflow.booking.invalidQuantity"));
     }
     const request: ReservationCreateRequest = {
       apartmentId: selectedApartment.apartmentId,
@@ -294,6 +312,7 @@ export default function ReservationCreateScreen() {
   };
 
   const submit = (confirm: boolean) => {
+    fieldErrors.reset();
     const request = buildRequest();
     if (!request) {
       return;
@@ -352,7 +371,9 @@ export default function ReservationCreateScreen() {
   return (
     <SafeAreaView edges={["bottom"]} style={[styles.screen, { backgroundColor: Colors.screenBackground }]}>
       <KeyboardAvoidingView behavior={Platform.select({ ios: "padding", default: undefined })} style={styles.screen}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <BookingFieldErrorsProvider value={fieldErrors.value}>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <View ref={contentRef} collapsable={false} style={styles.contentInner}>
           <Text style={[styles.title, { color: Colors.textPrimary }]}>
             {offerId ? t("reservationSales.offers.addOptionTitle", { code: existingOffer.data?.offerCode ?? "" })
               : offerMode ? t("reservationSales.offers.newTitle") : t("reservationWorkflow.create.title")}
@@ -361,7 +382,7 @@ export default function ReservationCreateScreen() {
             {offerMode ? t("reservationSales.offers.createHint") : t("reservationWorkflow.create.subtitle")}
           </Text>
           <StepIndicator currentStep={step} />
-          {formError ? <View style={[styles.errorBox, { borderColor: Colors.error }]}><Icon name="CircleAlert" size={18} color={Colors.error} /><Text style={{ color: Colors.error, flex: 1 }}>{formError}</Text></View> : null}
+          {formError && step !== 3 ? <View style={[styles.errorBox, { borderColor: Colors.error }]}><Icon name="CircleAlert" size={18} color={Colors.error} /><Text style={{ color: Colors.error, flex: 1 }}>{formError}</Text></View> : null}
           {waitlistId && !loadedWaitlistId && waitlist.isPending
             ? <ActivityIndicator color={Colors.primary} /> : null}
           {waitlistId && !loadedWaitlistId && !waitlist.isPending
@@ -451,6 +472,7 @@ export default function ReservationCreateScreen() {
               onSubmit={() => submit(Boolean(reviewedPrice))}
             />
           ) : null}
+          </View>
         </ScrollView>
         {step === 3 && selectedApartment ? (
           <ConfirmationFooter
@@ -461,8 +483,10 @@ export default function ReservationCreateScreen() {
             onBack={() => setStep(2)}
             onSubmit={() => submit(Boolean(reviewedPrice))}
             onSaveOffer={saveOffer}
+            error={formError}
           />
         ) : null}
+        </BookingFieldErrorsProvider>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -581,22 +605,21 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
       const label = t("reservationWorkflow.booking.extraQuantity", { name: service.name });
       return <View key={service.extraServiceId}>
         <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{label}</Text>
-        <TextInput value={extraQuantities[service.extraServiceId] ?? "1"}
+        <BookingInput field="quantity" value={extraQuantities[service.extraServiceId] ?? "1"}
           onChangeText={(value) => onExtraQuantityChange(service.extraServiceId, value.replace(/[^0-9]/g, ""))}
-          accessibilityLabel={label} keyboardType="number-pad" maxLength={3}
-          style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+          accessibilityLabel={label} keyboardType="number-pad" maxLength={3} />
       </View>;
     })}
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.overrideRate")}</Text>
-    <TextInput value={nightlyRate} onChangeText={onNightlyRateChange} keyboardType="decimal-pad" placeholder={t("reservationWorkflow.create.overridePlaceholder")} placeholderTextColor={Colors.tertiary} accessibilityLabel={t("reservationWorkflow.create.overrideRate")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+    <BookingInput field="nightlyRate" value={nightlyRate} onChangeText={onNightlyRateChange} keyboardType="decimal-pad" placeholder={t("reservationWorkflow.create.overridePlaceholder")} accessibilityLabel={t("reservationWorkflow.create.overrideRate")} />
     <Text style={[styles.helper, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.overrideHint")}</Text>
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.promotionCode")}</Text>
-    <TextInput value={promotionCode} onChangeText={onPromotionCodeChange} autoCapitalize="characters" maxLength={40} placeholder={t("reservationWorkflow.create.promotionPlaceholder")} placeholderTextColor={Colors.tertiary} accessibilityLabel={t("reservationWorkflow.create.promotionCode")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+    <BookingInput field="promotionCode" value={promotionCode} onChangeText={onPromotionCodeChange} autoCapitalize="characters" maxLength={40} placeholder={t("reservationWorkflow.create.promotionPlaceholder")} accessibilityLabel={t("reservationWorkflow.create.promotionCode")} />
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.voucher")}</Text>
-    <TextInput value={voucherCode} onChangeText={onVoucherCodeChange} autoCapitalize="characters" maxLength={40} placeholder={t("reservationWorkflow.create.voucherPlaceholder")} placeholderTextColor={Colors.tertiary} accessibilityLabel={t("reservationWorkflow.create.voucher")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+    <BookingInput field="voucherCode" value={voucherCode} onChangeText={onVoucherCodeChange} autoCapitalize="characters" maxLength={40} placeholder={t("reservationWorkflow.create.voucherPlaceholder")} accessibilityLabel={t("reservationWorkflow.create.voucher")} />
     <Text style={[styles.helper, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.voucherHint")}</Text>
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.deposit")}</Text>
-    <TextInput value={depositRequired} onChangeText={onDepositRequiredChange} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={Colors.tertiary} accessibilityLabel={t("reservationWorkflow.create.deposit")} style={[styles.input, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+    <BookingInput field="deposit" value={depositRequired} onChangeText={onDepositRequiredChange} keyboardType="decimal-pad" placeholder="0.00" accessibilityLabel={t("reservationWorkflow.create.deposit")} />
     <Text style={[styles.helper, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.depositHint")}</Text>
     {Number(normalizeDecimalInput(depositRequired)) > 0 ? <View style={styles.stepContent}>
       <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.booking.setDepositDeadline")}</Text>
@@ -611,7 +634,7 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
         onConfirm={(date) => { onDepositDeadlineChange(date); setChoosingDeadline(false); }} />
     </View> : null}
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.note")}</Text>
-    <TextInput value={note} onChangeText={onNoteChange} maxLength={256} multiline accessibilityLabel={t("reservationWorkflow.create.note")} style={[styles.input, styles.noteInput, { color: Colors.textPrimary, borderColor: Colors.divider, backgroundColor: Colors.background }]} />
+    <BookingInput field="note" value={note} onChangeText={onNoteChange} maxLength={256} multiline accessibilityLabel={t("reservationWorkflow.create.note")} extraStyle={styles.noteInput} />
     <Text style={[styles.helper, { color: Colors.textSecondary }]}>{note.length}/256</Text>
     {contactFields}
     {reviewedPrice && (
@@ -630,13 +653,17 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
 }
 
 /** Total and the main actions stay at the bottom of the screen on the confirmation step. */
-function ConfirmationFooter({ reviewedPrice, offerMode, offerActionLabel, isSubmitting, onBack, onSubmit, onSaveOffer }: {
+function ConfirmationFooter({ reviewedPrice, offerMode, offerActionLabel, isSubmitting, onBack, onSubmit, onSaveOffer, error }: {
   reviewedPrice?: ReservationPricing; offerMode: boolean; offerActionLabel: string; isSubmitting: boolean;
-  onBack: () => void; onSubmit: () => void; onSaveOffer: () => void;
+  onBack: () => void; onSubmit: () => void; onSaveOffer: () => void; error?: string;
 }) {
   const { Colors } = useTheme();
   const { t } = useTranslation();
   return <View style={[styles.footer, { borderColor: Colors.divider, backgroundColor: Colors.background }]}>
+    {error ? <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.footerError, { borderColor: Colors.error }]}>
+      <Icon name="CircleAlert" size={18} color={Colors.error} />
+      <Text style={{ color: Colors.error, flex: 1, fontWeight: "600" }}>{error}</Text>
+    </View> : null}
     <View style={styles.footerTotal}>
       <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.total")}</Text>
       {reviewedPrice
@@ -689,5 +716,5 @@ function SecondaryButton({ label, onPress }: { label: string; onPress: () => voi
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 }, content: { padding: 16, paddingBottom: 32, gap: 12 }, title: { fontSize: 24, fontWeight: "700" }, subtitle: { fontSize: 14, lineHeight: 20 }, steps: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginVertical: 4 }, stepItem: { flex: 1, alignItems: "center", gap: 4 }, stepCircle: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" }, stepNumber: { fontSize: 13, fontWeight: "700" }, stepLabel: { fontSize: 11, fontWeight: "600", textAlign: "center" }, errorBox: { borderWidth: 1, borderRadius: 12, padding: 11, flexDirection: "row", gap: 8, alignItems: "center" }, stepContent: { gap: 10 }, sectionTitle: { fontSize: 18, fontWeight: "700" }, dateButtons: { flexDirection: "row", gap: 8 }, dateButton: { flex: 1, minHeight: 62, borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 }, fieldLabel: { fontSize: 13, fontWeight: "700", marginTop: 2 }, guestInputs: { flexDirection: "row", gap: 10 }, guestInput: { flex: 1, gap: 4 }, input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 15 }, noteInput: { minHeight: 94, textAlignVertical: "top", paddingTop: 11 }, chips: { gap: 8, paddingRight: 4 }, centered: { minHeight: 160, alignItems: "center", justifyContent: "center", gap: 12 }, availableList: { gap: 9 }, availableCard: { borderWidth: 1, borderRadius: 14, padding: 13, flexDirection: "row", alignItems: "center", gap: 12 }, availableCopy: { flex: 1, gap: 3 }, summaryCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 5 }, summaryApartment: { fontSize: 16, fontWeight: "700" }, helper: { fontSize: 12, lineHeight: 17 }, actionRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 5 }, actionGrow: { flex: 1 }, optionList: { gap: 8 }, optionCard: { borderWidth: 1, borderRadius: 12, padding: 12, flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: 52 }, optionCopy: { flex: 1, gap: 3 }, optionTitle: { fontSize: 15, fontWeight: "700" }, optionPrice: { fontSize: 14, fontWeight: "700", textAlign: "right", maxWidth: "42%" }, footer: { borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 8 }, footerTotal: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 10 }, footerAmount: { fontSize: 20, fontWeight: "800" }, footerPending: { flex: 1, textAlign: "right" }, secondaryButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
+  screen: { flex: 1 }, content: { padding: 16, paddingBottom: 32, gap: 12 }, title: { fontSize: 24, fontWeight: "700" }, subtitle: { fontSize: 14, lineHeight: 20 }, steps: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginVertical: 4 }, stepItem: { flex: 1, alignItems: "center", gap: 4 }, stepCircle: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" }, stepNumber: { fontSize: 13, fontWeight: "700" }, stepLabel: { fontSize: 11, fontWeight: "600", textAlign: "center" }, errorBox: { borderWidth: 1, borderRadius: 12, padding: 11, flexDirection: "row", gap: 8, alignItems: "center" }, stepContent: { gap: 10 }, sectionTitle: { fontSize: 18, fontWeight: "700" }, dateButtons: { flexDirection: "row", gap: 8 }, dateButton: { flex: 1, minHeight: 62, borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 }, fieldLabel: { fontSize: 13, fontWeight: "700", marginTop: 2 }, guestInputs: { flexDirection: "row", gap: 10 }, guestInput: { flex: 1, gap: 4 }, input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 15 }, noteInput: { minHeight: 94, textAlignVertical: "top", paddingTop: 11 }, chips: { gap: 8, paddingRight: 4 }, centered: { minHeight: 160, alignItems: "center", justifyContent: "center", gap: 12 }, availableList: { gap: 9 }, availableCard: { borderWidth: 1, borderRadius: 14, padding: 13, flexDirection: "row", alignItems: "center", gap: 12 }, availableCopy: { flex: 1, gap: 3 }, summaryCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 5 }, summaryApartment: { fontSize: 16, fontWeight: "700" }, helper: { fontSize: 12, lineHeight: 17 }, actionRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 5 }, actionGrow: { flex: 1 }, optionList: { gap: 8 }, optionCard: { borderWidth: 1, borderRadius: 12, padding: 12, flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: 52 }, optionCopy: { flex: 1, gap: 3 }, optionTitle: { fontSize: 15, fontWeight: "700" }, optionPrice: { fontSize: 14, fontWeight: "700", textAlign: "right", maxWidth: "42%" }, contentInner: { gap: 12 }, footerError: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 10, padding: 9 }, footer: { borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 8 }, footerTotal: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 10 }, footerAmount: { fontSize: 20, fontWeight: "800" }, footerPending: { flex: 1, textAlign: "right" }, secondaryButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
 });

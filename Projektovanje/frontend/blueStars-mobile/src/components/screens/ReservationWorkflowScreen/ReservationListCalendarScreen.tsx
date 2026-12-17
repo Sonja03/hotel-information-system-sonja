@@ -174,6 +174,21 @@ export default function ReservationListCalendarScreen() {
                 onPress={() => router.push("/(home)/reservations/groups")} />
             </View>
 
+            {view === "calendar" && (status || (apartmentText.trim() && apartmentId !== null)) ? (
+              // The calendar uses the list's status and apartment filters, so they stay visible and removable here.
+              <View style={[styles.activeFilters, { borderColor: Colors.divider, backgroundColor: Colors.background }]}>
+                <Text style={{ color: Colors.textSecondary }}>{t("reservationWorkflow.filters.calendarActive")}</Text>
+                <View style={styles.activeChips}>
+                  {status ? <RemovableChip label={t("reservationWorkflow.filters.statusChip", { value: t(`reservationWorkflow.status.${status}`) })}
+                    onRemove={() => setStatus(undefined)} /> : null}
+                  {apartmentText.trim() && apartmentId !== null ? <RemovableChip label={t("reservationWorkflow.filters.apartmentChip", { value: apartmentId })}
+                    onRemove={() => setApartmentText("")} /> : null}
+                  <Pressable accessibilityRole="button" onPress={resetFilters} style={styles.resetAll}>
+                    <Text style={[styles.reset, { color: Colors.primary }]}>{t("reservationWorkflow.filters.reset")}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
             {view === "calendar" ? (
             <View style={[styles.calendarCard, { backgroundColor: Colors.background, borderColor: Colors.divider }]}>
               <View style={styles.calendarHeading}>
@@ -370,7 +385,23 @@ function LoadingRows() {
   return <View style={styles.skeletons}>{[0, 1, 2].map((item) => <View key={item} style={[styles.skeleton, { backgroundColor: Colors.secondary }]} />)}</View>;
 }
 
+function RemovableChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  const { Colors } = useTheme();
+  const { t } = useTranslation();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={t("reservationWorkflow.filters.removeFilter", { label })}
+      onPress={onRemove} style={[styles.removableChip, { borderColor: Colors.primary }]}>
+      <Text style={{ color: Colors.primary, fontWeight: "700" }}>{label}</Text>
+      <Icon name="X" size={16} color={Colors.primary} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  activeFilters: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
+  activeChips: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
+  removableChip: { flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 12, minHeight: 36 },
+  resetAll: { minHeight: 36, justifyContent: "center", paddingHorizontal: 4 },
   screen: { flex: 1 },
   content: { padding: 16, paddingBottom: 16, gap: 12, flexGrow: 1 },
   headerContent: { gap: 14 },
