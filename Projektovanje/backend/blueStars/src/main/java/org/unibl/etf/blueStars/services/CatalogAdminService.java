@@ -120,10 +120,14 @@ public class CatalogAdminService {
 
     @Transactional
     public CatalogItems.Voucher saveVoucher(Integer id, CatalogRequests.Voucher request) {
-        Voucher item = id == null ? new Voucher() : voucherRepository.findById(id)
+        // Lock first: reception locks this row while redeeming, so after the lock the redemption
+        // read here is current and cannot be overwritten from a stale copy.
+        Voucher item = id == null ? new Voucher() : voucherRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Voucher not found."));
-        unique(voucherRepository.findAll(), Voucher::getCode, Voucher::getVoucherId, id, request.code(), "A voucher with this code");
         String code = request.code().trim().toUpperCase(Locale.ROOT);
+        if (voucherRepository.existsOtherWithCode(code, id)) {
+            throw new DomainConflictException("A voucher with this code already exists.");
+        }
         if (item.getRedeemedReservation() != null
                 && (item.getAmount().compareTo(request.amount()) != 0 || !item.getCode().equalsIgnoreCase(code))) {
             throw new DomainConflictException("A used voucher keeps its code and amount; it can only be deactivated.");
