@@ -28,11 +28,28 @@ function AppLayout() {
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
   const wasOpen = useRef(false)
+  const closedByResize = useRef(false)
+  // The drawer exists only on phones: widening the window to desktop closes it, so its
+  // keyboard handler cannot keep catching Tab while CSS hides it.
+  useEffect(() => {
+    if (!menuOpen) return
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const onChange = () => {
+      if (!desktop.matches) return
+      closedByResize.current = true
+      setMenuOpen(false)
+    }
+    onChange()
+    desktop.addEventListener('change', onChange)
+    return () => desktop.removeEventListener('change', onChange)
+  }, [menuOpen])
   useEffect(() => {
     if (!menuOpen) {
-      // Focus goes back to the Menu button whenever the drawer closes.
-      if (wasOpen.current) menuButtonRef.current?.focus()
+      // Focus goes back to the Menu button when the drawer closes on a phone. After a resize
+      // to desktop that button is hidden; the drawer is unmounted, so focus returns to the page.
+      if (wasOpen.current && !closedByResize.current) menuButtonRef.current?.focus()
       wasOpen.current = false
+      closedByResize.current = false
       return
     }
     wasOpen.current = true

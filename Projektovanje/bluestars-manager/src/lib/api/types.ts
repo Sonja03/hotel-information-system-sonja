@@ -201,7 +201,6 @@ export interface NamedCount {
 export interface DailyFinancialPoint {
   date: string
   revenue: Money
-  operationalExpenses: Money
 }
 
 export interface WorkerCompletion {
@@ -221,16 +220,11 @@ export interface ApartmentTypeOccupancy {
 
 export interface Financial {
   revenue: Money
-  operationalExpenses: Money
-  netResult: Money
   averageReservationValue: Money
   paidAmount: Money
   unpaidAmount: Money
-  damageCount: number
-  confirmedDamageAmount: Money
   dailyTrend: DailyFinancialPoint[]
   revenueByApartmentType: NamedAmount[]
-  expensesByCategory: NamedAmount[]
 }
 
 export interface ReservationsStats {
@@ -620,101 +614,6 @@ export interface TaskHistoryResponse {
 
 export interface TaskAttachmentResponse {
   id: number
-  originalName: string
-  contentType: string
-  sizeBytes: number
-  uploadedBy: number
-  uploadedAt: string
-  downloadUrl: string
-}
-
-// --- Expenses ---
-
-export interface OperationalExpenseResponse {
-  operationalExpenseId: number
-  categoryId: number
-  categoryName: string
-  name: string
-  description: string
-  amount: Money
-  expenseDate: string
-  createdBy: number
-  authorName: string
-  authorSurname: string
-  createdAt: string
-  voided: boolean
-  voidedBy: number | null
-  voidedAt: string | null
-  voidReason: string | null
-}
-
-export interface CreateOperationalExpenseRequest {
-  categoryId: number
-  name: string
-  description?: string
-  amount: Money
-  expenseDate: string
-}
-
-export interface VoidOperationalExpenseRequest {
-  reason: string
-}
-
-export interface ExpenseCategoryResponse {
-  expenseCategoryId: number
-  name: string
-  description: string
-  active: boolean
-  createdBy: number
-  createdAt: string
-  updatedBy: number | null
-  updatedAt: string | null
-}
-
-export interface CreateExpenseCategoryRequest {
-  name: string
-  description?: string
-}
-
-export interface UpdateExpenseCategoryRequest {
-  name: string
-  description?: string
-  active: boolean
-}
-
-// --- Damages ---
-
-export interface DamageResponse {
-  damageId: number
-  apartmentId: number
-  title: string
-  description: string
-  estimatedAmount: Money
-  confirmedAmount: Money
-  createdBy: number
-  authorName: string
-  authorSurname: string
-  createdAt: string
-  updatedBy: number | null
-  updatedAt: string | null
-}
-
-export interface CreateDamageRequest {
-  title: string
-  description: string
-  estimatedAmount?: Money
-  confirmedAmount?: Money
-}
-
-export interface UpdateDamageRequest {
-  title: string
-  description: string
-  estimatedAmount?: Money
-  confirmedAmount?: Money
-}
-
-export interface DamageAttachmentResponse {
-  damageAttachmentId: number
   originalName: string
   contentType: string
   sizeBytes: number
