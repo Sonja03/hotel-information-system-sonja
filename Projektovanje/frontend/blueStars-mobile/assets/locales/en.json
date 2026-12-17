@@ -940,6 +940,7 @@
       "optionTitle": "Option {{number}}",
       "room": "Room",
       "acceptedOption": "The guest accepted this option.",
+      "arrivalPassed": "The arrival date of this option has passed. Add a new option with new dates.",
       "showPrice": "Show price breakdown",
       "hidePrice": "Hide price breakdown",
       "accept": "Accept and book",

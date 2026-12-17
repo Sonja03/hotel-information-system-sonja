@@ -172,6 +172,58 @@ class B19ReservationOfferWorkflowIntegrationTest {
                 .content()).extracting("offerId").contains(offer.offerId());
     }
 
+    @Test
+    void refusesAnOfferWhoseArrivalDateHasPassedEvenWithAnExtendedValidity() {
+        Fixture f = fixture();
+        LocalDate arrival = LocalDate.now().plusDays(3);
+        ReservationOfferResponse offer = offerService.create(new CreateReservationOfferRequest(
+                "Late Gost", "late.gost@example.test", null, null, Instant.now().plus(1, ChronoUnit.DAYS), null,
+                List.of(new OfferOptionRequest(null, booking(f.room(), arrival, 1, null)))), f.email());
+        Integer optionId = offer.options().get(0).optionId();
+        // Time passes: the stay would have started yesterday while the offer was still being extended.
+        jdbcTemplate.update("update efikas.reservation_offer_option set \"CheckInDate\" = current_date - 1, "
+                + "\"CheckOutDate\" = current_date + 1 where \"ReservationOfferOptionId\" = ?", optionId);
+        jdbcTemplate.update("update efikas.reservation_offer set \"ValidUntil\" = now() + interval '2 days' "
+                + "where \"ReservationOfferId\" = ?", offer.offerId());
+        entityManager.clear();
+
+        assertThat(offerService.find(offer.offerId()).lapsed()).isTrue();
+        assertThat(offerService.find(offer.offerId()).options().get(0).arrivalPassed()).isTrue();
+        assertThatThrownBy(() -> offerService.accept(offer.offerId(), new AcceptOfferRequest(optionId, null), f.email()))
+                .isInstanceOf(DomainConflictException.class)
+                .hasMessageContaining("arrival date of option 1 has passed");
+        assertThatThrownBy(() -> offerService.updateValidity(offer.offerId(),
+                new UpdateOfferValidityRequest(Instant.now().plus(1, ChronoUnit.DAYS)), f.email()))
+                .hasMessageContaining("arrival dates of all options have passed");
+        assertThatThrownBy(() -> offerService.send(offer.offerId(), f.email()))
+                .hasMessageContaining("arrival dates of all options have passed");
+        assertThatThrownBy(() -> offerService.addOption(offer.offerId(), new OfferOptionRequest(null,
+                booking(f.room(), LocalDate.now().minusDays(1), 1, null)), f.email()))
+                .hasMessageContaining("arrival date cannot be in the past");
+
+        assertThat(offerService.expireLapsedOffers()).isGreaterThanOrEqualTo(1);
+        var expired = offerService.find(offer.offerId());
+        assertThat(expired.status()).isEqualTo(ReservationOfferStatus.EXPIRED);
+        assertThat(expired.closeReason()).isEqualTo("The arrival dates of all options have passed.");
+        assertThat(jdbcTemplate.queryForObject("select count(*) from efikas.reservation_offer where "
+                + "\"ReservationOfferId\" = ? and \"ReservationId\" is not null", Integer.class, offer.offerId())).isZero();
+    }
+
+    @Test
+    void validityCannotOutlastTheLatestArrival() {
+        Fixture f = fixture();
+        LocalDate arrival = LocalDate.now().plusDays(4);
+        ReservationOfferResponse offer = offerService.create(new CreateReservationOfferRequest(
+                "Rok Gost", "rok.gost@example.test", null, null, Instant.now().plus(1, ChronoUnit.DAYS), null,
+                List.of(new OfferOptionRequest(null, booking(f.room(), arrival, 1, null)))), f.email());
+        assertThatThrownBy(() -> offerService.updateValidity(offer.offerId(),
+                new UpdateOfferValidityRequest(Instant.now().plus(10, ChronoUnit.DAYS)), f.email()))
+                .hasMessageContaining("no later than the arrival day");
+        assertThat(offerService.updateValidity(offer.offerId(),
+                new UpdateOfferValidityRequest(Instant.now().plus(2, ChronoUnit.DAYS)), f.email()).status())
+                .isEqualTo(ReservationOfferStatus.DRAFT);
+    }
+
     private static CreateReservationRequest booking(Integer room, LocalDate arrival, int ratePlanId, BigDecimal deposit) {
         return new CreateReservationRequest(room, arrival, arrival.plusDays(2), 2, 0, null, ratePlanId, null, null,
                 null, List.of(), deposit, null);

@@ -141,12 +141,15 @@ export default function ReservationOfferDetailScreen() {
       <SalesRow label={t("reservationWorkflow.create.ratePlan")} value={option.pricing.ratePlanName} />
       <SalesRow label={t("reservationWorkflow.detail.total")} value={formatMoney(option.quotedTotal, currency)} strong />
       {option.quotedDeposit > 0 ? <SalesRow label={t("reservationWorkflow.create.deposit")} value={formatMoney(option.quotedDeposit, currency)} /> : null}
+      {option.arrivalPassed && data.acceptedOptionId !== option.optionId
+        ? <Text style={{ color: Colors.error, fontWeight: "700" }}>{t("reservationSales.offers.arrivalPassed")}</Text> : null}
       {data.acceptedOptionId === option.optionId ? <Text style={{ color: Colors.success, fontWeight: "700" }}>{t("reservationSales.offers.acceptedOption")}</Text> : null}
       <OutlineButton label={expandedOption === option.optionId ? t("reservationSales.offers.hidePrice") : t("reservationSales.offers.showPrice")}
         onPress={() => setExpandedOption(expandedOption === option.optionId ? undefined : option.optionId)} />
       {expandedOption === option.optionId ? <ReservationPriceBreakdown pricing={option.pricing} /> : null}
       {open ? <View style={salesStyles.wrap}>
         <PrimaryButton label={t("reservationSales.offers.accept")} icon="ClipboardCheck" loading={accept.isPending}
+          disabled={option.arrivalPassed}
           onPress={() => { setError(""); accept.mutate({ offerId, optionId: option.optionId }); }} />
         {data.options.length > 1 ? <OutlineButton danger label={t("reservationSales.offers.removeOption")}
           onPress={() => removeOption.mutate({ offerId, optionId: option.optionId })} /> : null}

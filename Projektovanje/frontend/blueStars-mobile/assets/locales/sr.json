@@ -940,6 +940,7 @@
       "optionTitle": "Opcija {{number}}",
       "room": "Soba",
       "acceptedOption": "Gost je prihvatio ovu opciju.",
+      "arrivalPassed": "Datum dolaska ove opcije je prošao. Dodajte novu opciju s novim terminom.",
       "showPrice": "Prikaži obračun",
       "hidePrice": "Sakrij obračun",
       "accept": "Prihvati i rezerviši",

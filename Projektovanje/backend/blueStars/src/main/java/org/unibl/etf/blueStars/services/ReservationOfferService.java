@@ -34,6 +34,8 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class ReservationOfferService {
+    private static final java.time.ZoneId HOTEL_ZONE = java.time.ZoneId.of("Europe/Sarajevo");
+
     private final ReservationOfferRepository offerRepository;
     private final ApartmentRepository apartmentRepository;
     private final ReservationRepository reservationRepository;
@@ -122,6 +124,15 @@ public class ReservationOfferService {
                 && offer.getStatus() != ReservationOfferStatus.EXPIRED) {
             throw new DomainConflictException("Only an open or expired offer can get a new validity date.");
         }
+        java.time.LocalDate latestArrival = offer.getOptions().stream().map(ReservationOfferOption::getCheckInDate)
+                .max(java.time.LocalDate::compareTo).orElseThrow();
+        if (latestArrival.isBefore(today())) {
+            throw new DomainConflictException(
+                    "The arrival dates of all options have passed. Create a new offer with new dates.");
+        }
+        if (request.validUntil().isAfter(endOfArrivalDay(latestArrival))) {
+            throw new IllegalArgumentException("The offer must expire no later than the arrival day.");
+        }
         offer.setValidUntil(request.validUntil());
         if (offer.getStatus() == ReservationOfferStatus.EXPIRED) {
             offer.setStatus(ReservationOfferStatus.DRAFT);
@@ -140,10 +151,14 @@ public class ReservationOfferService {
             throw new DomainConflictException("Add the guest's e-mail address before sending the offer.");
         }
         List<GuestEmailService.OptionText> options = offer.getOptions().stream()
+                .filter(option -> !option.getCheckInDate().isBefore(today()))
                 .map(option -> new GuestEmailService.OptionText(option.getOptionNumber(), option.getLabel(),
                         option.getApartment().getType().getName(), option.getCheckInDate(), option.getCheckOutDate(),
                         option.getAdultCount(), option.getChildCount(), readPricing(option)))
                 .toList();
+        if (options.isEmpty()) {
+            throw new DomainConflictException("The arrival dates of all options have passed. Add a new option first.");
+        }
         AppUser actor = requireActor(actorEmail);
         GuestEmail email = guestEmailService.deliver(GuestEmailKind.OFFER, offer, null, offer.getGuestEmail(),
                 guestEmailService.offerMessage(offer, options), actor);
@@ -166,6 +181,11 @@ public class ReservationOfferService {
     public ReservationOfferResponse accept(Integer offerId, AcceptOfferRequest request, String actorEmail) {
         ReservationOffer offer = lockOpenOffer(offerId);
         ReservationOfferOption option = requireOption(offer, request.optionId());
+        if (option.getCheckInDate().isBefore(today())) {
+            // A stay cannot start in the past, even if the offer itself is still valid.
+            throw new DomainConflictException("The arrival date of option " + option.getOptionNumber()
+                    + " has passed. Add a new option with new dates.");
+        }
         CreateReservationRequest stored = readBooking(option);
         BookingContactRequest contact = stored.contact() != null ? stored.contact()
                 : new BookingContactRequest(offer.getBookingSource(), offer.getGuestName(), offer.getGuestPhone(),
@@ -207,10 +227,11 @@ public class ReservationOfferService {
     @Scheduled(fixedDelayString = "${bluestars.reservations.offer-sweep-ms:60000}")
     @Transactional
     public int expireLapsedOffers() {
-        List<ReservationOffer> lapsed = offerRepository.findLapsed(Instant.now(), PageRequest.of(0, 100));
+        List<ReservationOffer> lapsed = offerRepository.findLapsed(Instant.now(), today(), PageRequest.of(0, 100));
         lapsed.forEach(offer -> {
             offer.setStatus(ReservationOfferStatus.EXPIRED);
-            offer.setCloseReason("Offer validity date passed.");
+            boolean stayPassed = offer.getOptions().stream().allMatch(option -> option.getCheckInDate().isBefore(today()));
+            offer.setCloseReason(stayPassed ? "The arrival dates of all options have passed." : "Offer validity date passed.");
         });
         offerRepository.flush();
         return lapsed.size();
@@ -223,8 +244,10 @@ public class ReservationOfferService {
                 booking.ratePlanId(), booking.stayPackageId(), booking.promotionCode(), booking.voucherCode(),
                 booking.extraServices() == null ? List.of() : booking.extraServices(), booking.depositRequired(),
                 booking.note(), null, booking.contact(), null, booking.waitlistId());
-        if (offer.getValidUntil() != null
-                && offer.getValidUntil().isAfter(booking.checkInDate().plusDays(1).atStartOfDay(java.time.ZoneId.of("Europe/Sarajevo")).toInstant())) {
+        if (booking.checkInDate().isBefore(today())) {
+            throw new IllegalArgumentException("The arrival date cannot be in the past.");
+        }
+        if (offer.getValidUntil() != null && offer.getValidUntil().isAfter(endOfArrivalDay(booking.checkInDate()))) {
             throw new IllegalArgumentException("The offer must expire no later than the arrival day.");
         }
         ReservationPricingResponse pricing = reservationService.quote(normalized);
@@ -259,6 +282,14 @@ public class ReservationOfferService {
         return offer;
     }
 
+    private static java.time.LocalDate today() {
+        return java.time.LocalDate.now(HOTEL_ZONE);
+    }
+
+    private static Instant endOfArrivalDay(java.time.LocalDate arrival) {
+        return arrival.plusDays(1).atStartOfDay(HOTEL_ZONE).toInstant();
+    }
+
     private static ReservationOfferOption requireOption(ReservationOffer offer, Integer optionId) {
         return offer.getOptions().stream()
                 .filter(option -> option.getReservationOfferOptionId().equals(optionId)).findFirst()
@@ -282,13 +313,16 @@ public class ReservationOfferService {
                         option.getApartment().getType().getName(), option.getCheckInDate(), option.getCheckOutDate(),
                         ChronoUnit.DAYS.between(option.getCheckInDate(), option.getCheckOutDate()),
                         option.getAdultCount(), option.getChildCount(), option.getQuotedTotal(),
-                        option.getQuotedDeposit(), readPricing(option), readBooking(option), option.getCreatedAt()))
+                        option.getQuotedDeposit(), readPricing(option), readBooking(option), option.getCreatedAt(),
+                        option.getCheckInDate().isBefore(today())))
                 .toList();
         GuestEmailResponse lastEmail = offer.getReservationOfferId() == null ? null
                 : guestEmailService.forOffer(offer.getReservationOfferId()).stream().findFirst().orElse(null);
         Reservation reservation = offer.getReservation();
         return new ReservationOfferResponse(offer.getReservationOfferId(), offer.getOfferCode(), offer.getStatus(),
-                open && !offer.getValidUntil().isAfter(Instant.now()), offer.getGuestName(), offer.getGuestEmail(),
+                open && (!offer.getValidUntil().isAfter(Instant.now())
+                        || offer.getOptions().stream().allMatch(option -> option.getCheckInDate().isBefore(today()))),
+                offer.getGuestName(), offer.getGuestEmail(),
                 offer.getGuestPhone(), offer.getBookingSource(), offer.getValidUntil(), offer.getNote(),
                 offer.getCloseReason(),
                 offer.getAcceptedOption() == null ? null : offer.getAcceptedOption().getReservationOfferOptionId(),

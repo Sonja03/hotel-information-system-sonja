@@ -25,8 +25,11 @@ public interface ReservationOfferRepository extends JpaRepository<ReservationOff
                 org.unibl.etf.blueStars.models.enums.ReservationOfferStatus.DRAFT,
                 org.unibl.etf.blueStars.models.enums.ReservationOfferStatus.SENT
             )
-              and offer.validUntil <= :now
+              and (offer.validUntil <= :now or not exists (
+                  select option.reservationOfferOptionId from ReservationOfferOption option
+                  where option.offer = offer and option.checkInDate >= :today
+              ))
             order by offer.reservationOfferId
             """)
-    List<ReservationOffer> findLapsed(Instant now, Pageable pageable);
+    List<ReservationOffer> findLapsed(Instant now, java.time.LocalDate today, Pageable pageable);
 }

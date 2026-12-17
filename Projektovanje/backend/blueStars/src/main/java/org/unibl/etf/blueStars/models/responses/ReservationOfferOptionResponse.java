@@ -22,6 +22,7 @@ public record ReservationOfferOptionResponse(
         BigDecimal quotedDeposit,
         ReservationPricingResponse pricing,
         CreateReservationRequest booking,
-        Instant createdAt
+        Instant createdAt,
+        boolean arrivalPassed
 ) {
 }

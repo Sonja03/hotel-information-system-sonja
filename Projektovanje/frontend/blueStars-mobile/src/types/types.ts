@@ -803,6 +803,7 @@ export interface ReservationOfferOption {
   pricing: ReservationPricing;
   booking: ReservationCreateRequest;
   createdAt: string;
+  arrivalPassed: boolean;
 }
 
 export interface ReservationOffer {
