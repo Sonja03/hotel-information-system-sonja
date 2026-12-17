@@ -17,6 +17,8 @@ const toPaymentSummary = (summary: PaymentSummary): PaymentSummary => ({
   netPaid: String(summary.netPaid),
   outstandingBalance: String(summary.outstandingBalance),
   refundDue: String(summary.refundDue ?? 0),
+  penaltyAmount: String(summary.penaltyAmount ?? 0),
+  retainedAmount: String(summary.retainedAmount ?? 0),
 });
 
 export const paymentWorkflowQueryKeys = {

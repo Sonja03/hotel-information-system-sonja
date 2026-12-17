@@ -86,7 +86,11 @@ export function SplitBillingPanel({ reservationId, editable, onChanged }: {
           onPress={() => removePayer.mutate({ reservationId, payerId: payer.payerId! })} /> : null}
       </View>)}
       <SalesRow label={t("reservationSales.payers.total")} value={formatMoney(split.data.total, currency)} strong />
-      <SalesRow label={t("reservationSales.payers.openTotal")} value={formatMoney(split.data.balance, currency)} />
+      {/* Open debts and refunds are summed per payer; they never offset each other. */}
+      <SalesRow label={t("reservationSales.payers.openTotal")}
+        value={formatMoney(split.data.payers.reduce((sum, payer) => sum + Math.max(0, payer.balance), 0), currency)} />
+      {split.data.payers.some((payer) => payer.balance < 0) ? <SalesRow label={t("reservationSales.cancellation.refund")}
+        value={formatMoney(split.data.payers.reduce((sum, payer) => sum + Math.max(0, -payer.balance), 0), currency)} /> : null}
       {!split.data.settled && split.data.balance === 0
         ? <SalesMessage tone="error" text={t("reservationSales.payers.unbalanced")} /> : null}
     </> : null}
