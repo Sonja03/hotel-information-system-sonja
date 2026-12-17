@@ -18,6 +18,7 @@ import { Route as AppApartmentsApartmentIdRouteImport } from './routes/_app/apar
 import { Route as AppApartmentsTypesRouteImport } from './routes/_app/apartments/types'
 import { Route as AppAuditIndexRouteImport } from './routes/_app/audit/index'
 import { Route as AppBooksIndexRouteImport } from './routes/_app/books/index'
+import { Route as AppCatalogIndexRouteImport } from './routes/_app/catalog/index'
 import { Route as AppDamagesIndexRouteImport } from './routes/_app/damages/index'
 import { Route as AppEmployeesIndexRouteImport } from './routes/_app/employees/index'
 import { Route as AppEmployeesAvailabilityRouteImport } from './routes/_app/employees/availability'
@@ -75,6 +76,11 @@ const AppAuditIndexRoute = AppAuditIndexRouteImport.update({
 const AppBooksIndexRoute = AppBooksIndexRouteImport.update({
   id: '/books/',
   path: '/books/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCatalogIndexRoute = AppCatalogIndexRouteImport.update({
+  id: '/catalog/',
+  path: '/catalog/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDamagesIndexRoute = AppDamagesIndexRouteImport.update({
@@ -161,6 +167,7 @@ export interface FileRoutesByFullPath {
   '/apartments/': typeof AppApartmentsIndexRoute
   '/audit/': typeof AppAuditIndexRoute
   '/books/': typeof AppBooksIndexRoute
+  '/catalog/': typeof AppCatalogIndexRoute
   '/damages/': typeof AppDamagesIndexRoute
   '/employees/': typeof AppEmployeesIndexRoute
   '/expenses/': typeof AppExpensesIndexRoute
@@ -184,6 +191,7 @@ export interface FileRoutesByTo {
   '/apartments': typeof AppApartmentsIndexRoute
   '/audit': typeof AppAuditIndexRoute
   '/books': typeof AppBooksIndexRoute
+  '/catalog': typeof AppCatalogIndexRoute
   '/damages': typeof AppDamagesIndexRoute
   '/employees': typeof AppEmployeesIndexRoute
   '/expenses': typeof AppExpensesIndexRoute
@@ -209,6 +217,7 @@ export interface FileRoutesById {
   '/_app/apartments/': typeof AppApartmentsIndexRoute
   '/_app/audit/': typeof AppAuditIndexRoute
   '/_app/books/': typeof AppBooksIndexRoute
+  '/_app/catalog/': typeof AppCatalogIndexRoute
   '/_app/damages/': typeof AppDamagesIndexRoute
   '/_app/employees/': typeof AppEmployeesIndexRoute
   '/_app/expenses/': typeof AppExpensesIndexRoute
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/apartments/'
     | '/audit/'
     | '/books/'
+    | '/catalog/'
     | '/damages/'
     | '/employees/'
     | '/expenses/'
@@ -257,6 +267,7 @@ export interface FileRouteTypes {
     | '/apartments'
     | '/audit'
     | '/books'
+    | '/catalog'
     | '/damages'
     | '/employees'
     | '/expenses'
@@ -281,6 +292,7 @@ export interface FileRouteTypes {
     | '/_app/apartments/'
     | '/_app/audit/'
     | '/_app/books/'
+    | '/_app/catalog/'
     | '/_app/damages/'
     | '/_app/employees/'
     | '/_app/expenses/'
@@ -358,6 +370,13 @@ declare module '@tanstack/react-router' {
       path: '/books'
       fullPath: '/books/'
       preLoaderRoute: typeof AppBooksIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/catalog/': {
+      id: '/_app/catalog/'
+      path: '/catalog'
+      fullPath: '/catalog/'
+      preLoaderRoute: typeof AppCatalogIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/damages/': {
@@ -468,6 +487,7 @@ interface AppRouteChildren {
   AppApartmentsIndexRoute: typeof AppApartmentsIndexRoute
   AppAuditIndexRoute: typeof AppAuditIndexRoute
   AppBooksIndexRoute: typeof AppBooksIndexRoute
+  AppCatalogIndexRoute: typeof AppCatalogIndexRoute
   AppDamagesIndexRoute: typeof AppDamagesIndexRoute
   AppEmployeesIndexRoute: typeof AppEmployeesIndexRoute
   AppExpensesIndexRoute: typeof AppExpensesIndexRoute
@@ -491,6 +511,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppApartmentsIndexRoute: AppApartmentsIndexRoute,
   AppAuditIndexRoute: AppAuditIndexRoute,
   AppBooksIndexRoute: AppBooksIndexRoute,
+  AppCatalogIndexRoute: AppCatalogIndexRoute,
   AppDamagesIndexRoute: AppDamagesIndexRoute,
   AppEmployeesIndexRoute: AppEmployeesIndexRoute,
   AppExpensesIndexRoute: AppExpensesIndexRoute,

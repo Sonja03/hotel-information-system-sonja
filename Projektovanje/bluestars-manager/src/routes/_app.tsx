@@ -33,6 +33,7 @@ function AppLayout() {
       | '/apartments'
       | '/reservations'
       | '/employees'
+      | '/catalog'
       | '/tasks'
       | '/expenses'
       | '/damages'
@@ -46,6 +47,7 @@ function AppLayout() {
     { to: '/', label: t('nav.dashboard') },
     { to: '/apartments', label: t('nav.apartments') },
     { to: '/reservations', label: t('nav.reservations') },
+    { to: '/catalog', label: t('nav.catalog') },
     { to: '/employees', label: t('nav.employees') },
     { to: '/tasks', label: t('nav.tasks') },
     { to: '/expenses', label: t('nav.expenses') },

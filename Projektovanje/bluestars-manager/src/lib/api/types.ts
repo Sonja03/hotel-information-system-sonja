@@ -819,3 +819,46 @@ export interface UpdateHotelProfileRequest {
   email?: string
   taxId?: string
 }
+
+export interface CatalogRatePlan {
+  ratePlanId: number
+  name: string
+  boardType: 'ROOM_ONLY' | 'BED_AND_BREAKFAST' | 'HALF_BOARD' | 'FULL_BOARD'
+  boardSupplementPerNight: number
+  cancellationPolicyId: number | null
+  cancellationPolicyName: string | null
+  active: boolean
+}
+
+export interface CatalogStayPackage {
+  stayPackageId: number
+  name: string
+  description: string | null
+  price: number
+  active: boolean
+}
+
+export interface CatalogExtraService {
+  extraServiceId: number
+  name: string
+  description: string | null
+  price: number
+  pricingUnit: 'PER_STAY' | 'PER_NIGHT'
+  active: boolean
+}
+
+export interface CatalogPromotion {
+  promotionId: number
+  code: string
+  discountType: 'PERCENT' | 'FIXED'
+  value: number
+  active: boolean
+}
+
+export interface CatalogVoucher {
+  voucherId: number
+  code: string
+  amount: number
+  active: boolean
+  redeemedReservationId: number | null
+}
