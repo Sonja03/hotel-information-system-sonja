@@ -2,17 +2,29 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { Platform, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from "react-native";
 import { useTheme } from "@/src/providers/ThemeProvider";
 
+/** A quantity field belongs to one extra service, so its error and focus never spill over to another. */
+export type QuantityField = `quantity:${number}`;
+export const quantityField = (extraServiceId: number): QuantityField => `quantity:${extraServiceId}`;
+
 /** Booking fields that can carry their own error message on the confirmation step. */
 export type BookingField =
-  | "quantity" | "nightlyRate" | "promotionCode" | "voucherCode" | "deposit" | "note"
+  | QuantityField | "nightlyRate" | "promotionCode" | "voucherCode" | "deposit" | "note"
   | "holderName" | "phone" | "email" | "externalReference" | "expectedArrival" | "expectedDeparture"
   | "rateOverrideReason";
 
-/** Order of the fields on screen, so the first invalid one is the one the user reaches first. */
-export const BOOKING_FIELD_ORDER: BookingField[] = [
-  "quantity", "nightlyRate", "promotionCode", "voucherCode", "deposit", "note",
+/** Order of the fields on screen after the quantities, which come first. */
+const FIELD_ORDER: BookingField[] = [
+  "nightlyRate", "promotionCode", "voucherCode", "deposit", "note",
   "holderName", "phone", "email", "externalReference", "expectedArrival", "expectedDeparture", "rateOverrideReason",
 ];
+
+/** The field the user reaches first on screen; quantities keep the order of the selected services. */
+export function firstOnScreen(fields: BookingField[], extraServiceIds: number[]): BookingField | undefined {
+  const rank = (field: BookingField) => field.startsWith("quantity:")
+    ? extraServiceIds.indexOf(Number(field.slice("quantity:".length))) - extraServiceIds.length
+    : FIELD_ORDER.indexOf(field);
+  return [...fields].sort((a, b) => rank(a) - rank(b))[0];
+}
 
 /** Server field paths (Bean Validation) mapped to the field the user can fix. */
 const SERVER_FIELDS: Record<string, BookingField> = {
@@ -23,9 +35,14 @@ const SERVER_FIELDS: Record<string, BookingField> = {
   "contact.expectedDeparture": "expectedDeparture", "contact.rateOverrideReason": "rateOverrideReason",
 };
 
-export function serverField(path: string | undefined): BookingField | undefined {
+/** @param extraServiceIds the selected services in the order they were sent, to resolve `extraServices[i]` */
+export function serverField(path: string | undefined, extraServiceIds: number[] = []): BookingField | undefined {
   if (!path) return undefined;
-  if (path.startsWith("extraServices")) return "quantity";
+  const extra = /^(?:request\.)?extraServices\[(\d+)\]/.exec(path);
+  if (extra) {
+    const id = extraServiceIds[Number(extra[1])];
+    return id === undefined ? undefined : quantityField(id);
+  }
   return SERVER_FIELDS[path] ?? SERVER_FIELDS[path.replace(/^request\./, "")];
 }
 

@@ -29,7 +29,7 @@ import { parsePositiveId } from "@/src/util/idParams";
 import { reservationOfferService, reservationSalesQueryKeys } from "@/src/api/services/reservationSalesService";
 import { ReservationContactFields } from "./ReservationContactFields";
 import { ReservationPriceBreakdown } from "./ReservationPriceBreakdown";
-import { BookingField, BookingFieldErrorsProvider, BookingInput, BOOKING_FIELD_ORDER, serverField, useBookingFieldErrors } from "./bookingFieldErrors";
+import { BookingField, BookingFieldErrorsProvider, BookingInput, firstOnScreen, quantityField, serverField, useBookingFieldErrors } from "./bookingFieldErrors";
 
 type FormStep = 1 | 2 | 3;
 type DateField = "checkIn" | "checkOut";
@@ -225,8 +225,9 @@ export default function ReservationCreateScreen() {
       default: {
         // A rejected field from server validation is shown on that field, the first one on screen first.
         const violations: { field?: string }[] = isAxiosError(error) ? error.response?.data?.violations ?? [] : [];
-        const fields = violations.map((violation) => serverField(violation.field)).filter((field): field is BookingField => Boolean(field));
-        const first = BOOKING_FIELD_ORDER.find((field) => fields.includes(field));
+        const fields = violations.map((violation) => serverField(violation.field, selectedExtraServiceIds))
+          .filter((field): field is BookingField => Boolean(field));
+        const first = firstOnScreen(fields, selectedExtraServiceIds);
         if (first) {
           fail(first, t("reservationWorkflow.booking.fieldRejected"));
         } else {
@@ -282,8 +283,9 @@ export default function ReservationCreateScreen() {
       extraServiceId,
       quantity: Number(extraQuantities[extraServiceId] ?? "1"),
     }));
-    if (extraServices.some(({ quantity }) => !Number.isInteger(quantity) || quantity <= 0)) {
-      return fail("quantity", t("reservationWorkflow.booking.invalidQuantity"));
+    const invalidQuantity = extraServices.find(({ quantity }) => !Number.isInteger(quantity) || quantity <= 0);
+    if (invalidQuantity) {
+      return fail(quantityField(invalidQuantity.extraServiceId), t("reservationWorkflow.booking.invalidQuantity"));
     }
     const request: ReservationCreateRequest = {
       apartmentId: selectedApartment.apartmentId,
@@ -605,7 +607,7 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
       const label = t("reservationWorkflow.booking.extraQuantity", { name: service.name });
       return <View key={service.extraServiceId}>
         <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{label}</Text>
-        <BookingInput field="quantity" value={extraQuantities[service.extraServiceId] ?? "1"}
+        <BookingInput field={quantityField(service.extraServiceId)} value={extraQuantities[service.extraServiceId] ?? "1"}
           onChangeText={(value) => onExtraQuantityChange(service.extraServiceId, value.replace(/[^0-9]/g, ""))}
           accessibilityLabel={label} keyboardType="number-pad" maxLength={3} />
       </View>;

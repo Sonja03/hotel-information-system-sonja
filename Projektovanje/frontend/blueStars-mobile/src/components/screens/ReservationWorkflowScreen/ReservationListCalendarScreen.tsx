@@ -90,6 +90,11 @@ export default function ReservationListCalendarScreen() {
   const extraFilterCount = [status, apartmentText.trim(), from || to].filter(Boolean).length;
   const showList = view === "list";
 
+  // The calendar only uses status and apartment, so its reset leaves the list's search and period alone.
+  const resetCalendarFilters = () => {
+    setStatus(undefined);
+    setApartmentText("");
+  };
   const resetFilters = () => {
     setStatus(undefined);
     setApartmentText("");
@@ -183,7 +188,7 @@ export default function ReservationListCalendarScreen() {
                     onRemove={() => setStatus(undefined)} /> : null}
                   {apartmentText.trim() && apartmentId !== null ? <RemovableChip label={t("reservationWorkflow.filters.apartmentChip", { value: apartmentId })}
                     onRemove={() => setApartmentText("")} /> : null}
-                  <Pressable accessibilityRole="button" onPress={resetFilters} style={styles.resetAll}>
+                  <Pressable accessibilityRole="button" onPress={resetCalendarFilters} style={styles.resetAll}>
                     <Text style={[styles.reset, { color: Colors.primary }]}>{t("reservationWorkflow.filters.reset")}</Text>
                   </Pressable>
                 </View>
