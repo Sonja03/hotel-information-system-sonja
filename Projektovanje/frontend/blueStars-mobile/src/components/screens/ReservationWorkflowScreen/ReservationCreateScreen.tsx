@@ -123,6 +123,10 @@ export default function ReservationCreateScreen() {
   const availability = useReservationAvailability(availabilityFilters, hasValidDates && !isPastCheckIn && hasValidGuests);
   const apartmentTypes = useApartmentTypes();
   const bookingCatalog = useBookingCatalog();
+  // Selected services in the order the form shows them (catalogue order), not the order they were ticked.
+  const orderedExtraServiceIds = useMemo(() => (bookingCatalog.data?.extraServices ?? [])
+    .map((service) => service.extraServiceId)
+    .filter((id) => selectedExtraServiceIds.includes(id)), [bookingCatalog.data?.extraServices, selectedExtraServiceIds]);
   const createReservation = useCreateReservation();
   const quoteReservation = useMutation({ mutationFn: reservationWorkflowService.quote });
   const createOffer = useMutation({ mutationFn: reservationOfferService.create });
@@ -225,9 +229,9 @@ export default function ReservationCreateScreen() {
       default: {
         // A rejected field from server validation is shown on that field, the first one on screen first.
         const violations: { field?: string }[] = isAxiosError(error) ? error.response?.data?.violations ?? [] : [];
-        const fields = violations.map((violation) => serverField(violation.field, selectedExtraServiceIds))
+        const fields = violations.map((violation) => serverField(violation.field, orderedExtraServiceIds))
           .filter((field): field is BookingField => Boolean(field));
-        const first = firstOnScreen(fields, selectedExtraServiceIds);
+        const first = firstOnScreen(fields, orderedExtraServiceIds);
         if (first) {
           fail(first, t("reservationWorkflow.booking.fieldRejected"));
         } else {
@@ -279,7 +283,7 @@ export default function ReservationCreateScreen() {
       return fail("rateOverrideReason", t("reservationWorkflow.booking.overrideReasonRequired"));
     }
 
-    const extraServices = selectedExtraServiceIds.map((extraServiceId) => ({
+    const extraServices = orderedExtraServiceIds.map((extraServiceId) => ({
       extraServiceId,
       quantity: Number(extraQuantities[extraServiceId] ?? "1"),
     }));
