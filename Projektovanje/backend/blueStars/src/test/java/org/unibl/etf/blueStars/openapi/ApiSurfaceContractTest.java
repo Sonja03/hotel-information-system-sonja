@@ -21,8 +21,6 @@ class ApiSurfaceContractTest {
     private static final List<Class<?>> API_CONTROLLERS = List.of(
             ApartmentController.class,
             ApartmentTypeController.class,
-            ApartmentDamageController.class,
-            ApartmentExpenseController.class,
             ApartmentTaskController.class,
             ApartmentTraitController.class,
             AuditLogController.class,
@@ -31,12 +29,10 @@ class ApiSurfaceContractTest {
             BooksController.class,
             CashRegisterController.class,
             DemoReceiptController.class,
-            ExpenseCategoryController.class,
             GuestController.class,
             HotelProfileController.class,
             LeaveRequestController.class,
             NotificationsController.class,
-            OperationalExpenseController.class,
             PaymentController.class,
             ReservationController.class,
             S3Controller.class,
@@ -61,7 +57,6 @@ class ApiSurfaceContractTest {
 
     @Test
     void removedLegacySurfacesAreHiddenFromTheExecutableContract() throws Exception {
-        assertThat(ApartmentExpenseController.class).hasAnnotation(Hidden.class);
         assertThat(CashRegisterController.class).hasAnnotation(Hidden.class);
         assertThat(ApartmentTaskController.class).hasAnnotation(Hidden.class);
         assertThat(AuthController.class.getDeclaredMethod("register",
@@ -83,21 +78,36 @@ class ApiSurfaceContractTest {
     }
 
     @Test
+    void hotelExpenseAndDamageApisAreRemoved() {
+        // Outside the agreed scope: no controller may serve these paths again.
+        for (String name : List.of("ApartmentDamageController", "ApartmentExpenseController",
+                "ExpenseCategoryController", "OperationalExpenseController")) {
+            assertThat(classExists("org.unibl.etf.blueStars.controllers." + name)).as(name).isFalse();
+        }
+    }
+
+    private static boolean classExists(String name) {
+        try {
+            Class.forName(name);
+            return true;
+        } catch (ClassNotFoundException ex) {
+            return false;
+        }
+    }
+
+    @Test
     void protectedControllerGroupsDeclareJwtSecurity() {
         List<Class<?>> protectedControllers = List.of(
                 ApartmentController.class,
                 ApartmentTypeController.class,
-                ApartmentDamageController.class,
                 ApartmentTraitController.class,
                 AuditLogController.class,
                 BooksController.class,
                 DemoReceiptController.class,
-                ExpenseCategoryController.class,
                 GuestController.class,
                 HotelProfileController.class,
                 LeaveRequestController.class,
                 NotificationsController.class,
-                OperationalExpenseController.class,
                 PaymentController.class,
                 ReservationController.class,
                 S3Controller.class,

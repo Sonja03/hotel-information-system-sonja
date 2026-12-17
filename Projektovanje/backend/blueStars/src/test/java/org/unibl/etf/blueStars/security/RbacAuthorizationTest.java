@@ -369,43 +369,20 @@ class RbacAuthorizationTest {
     }
 
     @Test
-    void receptionReadsAndCreatesExpensesWhileOnlyManagerControlsCatalogAndVoids() throws Exception {
-        mockMvc.perform(get("/api/v1/expense-categories").with(role(UserRole.AGENT)))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/expense-categories").with(role(UserRole.AGENT)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/v1/expense-categories").with(role(UserRole.MANAGER)))
-                .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/expenses").with(role(UserRole.MANAGER)))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/expenses").with(role(UserRole.AGENT)))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/expenses/1/void").with(role(UserRole.AGENT)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/v1/expenses/1/void").with(role(UserRole.MANAGER)))
-                .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/expenses").with(role(UserRole.OPERATIONAL_WORKER)))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void receptionReportsDamageWhileManagerUpdatesAndRelevantWorkerMayReadOrAttach() throws Exception {
-        mockMvc.perform(get("/api/v1/apartments/1/damages").with(role(UserRole.MANAGER)))
-                .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/apartments/1/damages").with(role(UserRole.OPERATIONAL_WORKER)))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/apartments/1/damages").with(role(UserRole.AGENT)))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/apartments/1/damages")
-                        .with(role(UserRole.OPERATIONAL_WORKER)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(put("/api/v1/apartments/1/damages/1").with(role(UserRole.AGENT)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(put("/api/v1/apartments/1/damages/1").with(role(UserRole.MANAGER)))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/apartments/1/damages/1/attachments")
-                        .with(role(UserRole.OPERATIONAL_WORKER)))
-                .andExpect(status().isOk());
+    void hotelExpenseAndDamageEndpointsAreClosedForEveryRole() throws Exception {
+        // The probe controller still maps these paths, so a 403 here comes from the security rules.
+        for (UserRole userRole : UserRole.values()) {
+            mockMvc.perform(get("/api/v1/expense-categories").with(role(userRole))).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/expense-categories").with(role(userRole))).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/expenses").with(role(userRole))).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/expenses").with(role(userRole))).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/expenses/1/void").with(role(userRole))).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/apartments/1/damages").with(role(userRole))).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/apartments/1/damages").with(role(userRole))).andExpect(status().isForbidden());
+            mockMvc.perform(put("/api/v1/apartments/1/damages/1").with(role(userRole))).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/apartments/1/damages/1/attachments").with(role(userRole)))
+                    .andExpect(status().isForbidden());
+        }
     }
 
     @Test

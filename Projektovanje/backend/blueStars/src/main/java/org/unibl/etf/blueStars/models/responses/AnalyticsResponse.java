@@ -17,20 +17,15 @@ public record AnalyticsResponse(
 
     public record Financial(
             BigDecimal revenue,
-            BigDecimal operationalExpenses,
-            BigDecimal netResult,
             BigDecimal averageReservationValue,
             BigDecimal paidAmount,
             BigDecimal unpaidAmount,
-            long damageCount,
-            BigDecimal confirmedDamageAmount,
             List<DailyFinancialPoint> dailyTrend,
-            List<NamedAmount> revenueByApartmentType,
-            List<NamedAmount> expensesByCategory
+            List<NamedAmount> revenueByApartmentType
     ) {}
 
     public record DailyFinancialPoint(
-            LocalDate date, BigDecimal revenue, BigDecimal operationalExpenses
+            LocalDate date, BigDecimal revenue
     ) {}
 
     public record NamedAmount(String name, BigDecimal amount) {}

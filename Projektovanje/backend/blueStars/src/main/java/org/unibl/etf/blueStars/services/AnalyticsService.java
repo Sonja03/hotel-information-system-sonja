@@ -33,15 +33,12 @@ public class AnalyticsService {
         LocalDate to = period.to();
 
         AnalyticsReadRepository.FinancialTotals totals = analytics.financialTotals(from, to);
-        AnalyticsReadRepository.DamageTotals damages = analytics.damageTotals(from, to);
         BigDecimal averageReservationValue = totals.reservationCount() == 0
                 ? ZERO
                 : totals.obligation().divide(BigDecimal.valueOf(totals.reservationCount()), 2, RoundingMode.HALF_UP);
         AnalyticsResponse.Financial financial = new AnalyticsResponse.Financial(
-                totals.revenue(), totals.expenses(), totals.revenue().subtract(totals.expenses()),
-                averageReservationValue, totals.paid(), totals.unpaid(), damages.count(),
-                damages.confirmedAmount(), analytics.dailyTrend(from, to),
-                analytics.revenueByApartmentType(from, to), analytics.expensesByCategory(from, to));
+                totals.revenue(), averageReservationValue, totals.paid(), totals.unpaid(),
+                analytics.dailyTrend(from, to), analytics.revenueByApartmentType(from, to));
 
         AnalyticsReadRepository.ReservationTotals reservationTotals = analytics.reservationTotals(from, to);
         AnalyticsResponse.Reservations reservations = new AnalyticsResponse.Reservations(

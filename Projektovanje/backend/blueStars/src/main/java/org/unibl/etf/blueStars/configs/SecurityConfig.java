@@ -73,7 +73,11 @@ public class SecurityConfig implements WebMvcConfigurer {
                         // Removed product capabilities remain unreachable.
                         .requestMatchers("/api/v1/users/register", "/api/v1/auth/register",
                                 "/api/v1/cash-registers/**", "/api/v1/users/register/store",
-                                "/api/v1/users/me/store", "/api/v1/apartments/*/expenses/**")
+                                "/api/v1/users/me/store", "/api/v1/apartments/*/expenses/**",
+                                // Hotel expenses and damages are outside the agreed scope; the tables keep old data.
+                                "/api/v1/expenses", "/api/v1/expenses/**",
+                                "/api/v1/expense-categories", "/api/v1/expense-categories/**",
+                                "/api/v1/apartments/*/damages", "/api/v1/apartments/*/damages/**")
                         .denyAll()
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/users/me")
                         .denyAll()
@@ -163,17 +167,6 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .hasAnyRole(UserRole.AGENT.name(), UserRole.OPERATIONAL_WORKER.name())
                         .requestMatchers("/api/v1/workforce/**")
                         .denyAll()
-                        // Hotel-level operational expenses; legacy apartment expenses stay closed.
-                        .requestMatchers(HttpMethod.GET, "/api/v1/expense-categories/**", "/api/v1/expenses/**")
-                        .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name())
-                        .requestMatchers(HttpMethod.POST, "/api/v1/expenses/*/void")
-                        .hasRole(UserRole.MANAGER.name())
-                        .requestMatchers(HttpMethod.POST, "/api/v1/expenses")
-                        .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name())
-                        .requestMatchers("/api/v1/expense-categories/**")
-                        .hasRole(UserRole.MANAGER.name())
-                        .requestMatchers("/api/v1/expenses/**")
-                        .denyAll()
                         // Stable operational task API; workers claim and execute their own work.
                         .requestMatchers(HttpMethod.POST, "/api/v1/tasks/*/claim", "/api/v1/tasks/*/start",
                                 "/api/v1/tasks/*/block", "/api/v1/tasks/*/resume", "/api/v1/tasks/*/complete",
@@ -194,16 +187,6 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers(HttpMethod.GET, "/api/v1/tasks/**")
                         .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name(), UserRole.OPERATIONAL_WORKER.name())
                         .requestMatchers("/api/v1/tasks/**")
-                        .denyAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/apartments/*/damages/**")
-                        .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name(), UserRole.OPERATIONAL_WORKER.name())
-                        .requestMatchers(HttpMethod.POST, "/api/v1/apartments/*/damages/*/attachments")
-                        .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name(), UserRole.OPERATIONAL_WORKER.name())
-                        .requestMatchers(HttpMethod.POST, "/api/v1/apartments/*/damages")
-                        .hasAnyRole(UserRole.MANAGER.name(), UserRole.AGENT.name())
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/apartments/*/damages/*")
-                        .hasRole(UserRole.MANAGER.name())
-                        .requestMatchers("/api/v1/apartments/*/damages/**")
                         .denyAll()
                         .requestMatchers("/api/v1/apartments/*/tasks/**")
                         .denyAll()

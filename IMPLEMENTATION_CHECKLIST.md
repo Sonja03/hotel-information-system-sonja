@@ -34,7 +34,7 @@ Ovaj dokument prati samo mobilni dio za **agenta** i **operativnog radnika**. Me
 - [x] Claim check-ina, check-in i upis u knjigu gostiju.
 - [x] Check-out mijenja sobu u `DIRTY` i kreira zadatak čišćenja.
 - [x] Operativni radnik ima listu zadataka i potvrdu obavljenog posla. Čišćenje vraća sobu u `READY`.
-- [x] Ekrani, rute i klijentski servisi za hotelske troškove i štete uklonjeni su iz mobilne aplikacije. Postojeće tabele i API-ji zadržani su zbog podataka i kompatibilnosti s menadžerskim dijelom.
+- [x] Hotelski troškovi i štete su izvan dogovorenog obima. Ekrani, rute i klijentski servisi uklonjeni su iz mobilne i menadžerske aplikacije. Backend više nema kontrolere ni servise za njih, a putanje `/api/v1/expenses`, `/api/v1/expense-categories`, `/api/v1/apartments/{id}/expenses` i `/api/v1/apartments/{id}/damages` zatvorene su za sve uloge. Analitika više ne vraća troškove, neto rezultat ni štete. Postojeće tabele ostaju samo zbog čuvanja starih podataka.
 
 ## Preostali rad na rezervacijama
 

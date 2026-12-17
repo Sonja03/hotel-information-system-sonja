@@ -31,16 +31,14 @@ public class AnalyticsReadRepository {
                 SELECT
                     (SELECT COALESCE(SUM(i."TotalRevenue"), 0) FROM efikas.income_book_entry i
                      WHERE i."AccountingDate" BETWEEN ? AND ?),
-                    (SELECT COALESCE(SUM(e."Amount"), 0) FROM efikas.operational_expense e
-                     WHERE e."ExpenseDate" BETWEEN ? AND ? AND e."VoidedAt" IS NULL),
                     COALESCE(SUM(c.due), 0), COUNT(c."ReservationId"),
                     COALESCE(SUM(COALESCE(p.paid, 0)), 0),
                     COALESCE(SUM(GREATEST(c.due - COALESCE(p.paid, 0), 0)), 0)
                 FROM cohort c LEFT JOIN payments p USING ("ReservationId")
                 """, (rs, row) -> new FinancialTotals(
-                        money(rs.getBigDecimal(1)), money(rs.getBigDecimal(2)), money(rs.getBigDecimal(3)),
-                        rs.getLong(4), money(rs.getBigDecimal(5)), money(rs.getBigDecimal(6))),
-                from, to, from, to, from, to);
+                        money(rs.getBigDecimal(1)), money(rs.getBigDecimal(2)),
+                        rs.getLong(3), money(rs.getBigDecimal(4)), money(rs.getBigDecimal(5))),
+                from, to, from, to);
     }
 
     public List<AnalyticsResponse.DailyFinancialPoint> dailyTrend(LocalDate from, LocalDate to) {
@@ -51,18 +49,13 @@ public class AnalyticsReadRepository {
                     SELECT "AccountingDate" AS day, SUM("TotalRevenue") AS amount
                     FROM efikas.income_book_entry WHERE "AccountingDate" BETWEEN ? AND ?
                     GROUP BY "AccountingDate"
-                ), expense AS (
-                    SELECT "ExpenseDate" AS day, SUM("Amount") AS amount
-                    FROM efikas.operational_expense
-                    WHERE "ExpenseDate" BETWEEN ? AND ? AND "VoidedAt" IS NULL
-                    GROUP BY "ExpenseDate"
                 )
-                SELECT days.day, COALESCE(revenue.amount, 0), COALESCE(expense.amount, 0)
-                FROM days LEFT JOIN revenue USING (day) LEFT JOIN expense USING (day)
+                SELECT days.day, COALESCE(revenue.amount, 0)
+                FROM days LEFT JOIN revenue USING (day)
                 ORDER BY days.day
                 """, (rs, row) -> new AnalyticsResponse.DailyFinancialPoint(
-                        rs.getObject(1, LocalDate.class), money(rs.getBigDecimal(2)), money(rs.getBigDecimal(3))),
-                from, to, from, to, from, to);
+                        rs.getObject(1, LocalDate.class), money(rs.getBigDecimal(2))),
+                from, to, from, to);
     }
 
     public List<AnalyticsResponse.NamedAmount> revenueByApartmentType(LocalDate from, LocalDate to) {
@@ -77,23 +70,6 @@ public class AnalyticsReadRepository {
                 """, from, to);
     }
 
-    public List<AnalyticsResponse.NamedAmount> expensesByCategory(LocalDate from, LocalDate to) {
-        return namedAmounts("""
-                SELECT category."Name", COALESCE(SUM(expense."Amount"), 0)
-                FROM efikas.operational_expense expense
-                JOIN efikas.expense_category category USING ("ExpenseCategoryId")
-                WHERE expense."ExpenseDate" BETWEEN ? AND ? AND expense."VoidedAt" IS NULL
-                GROUP BY category."ExpenseCategoryId", category."Name" ORDER BY category."Name"
-                """, from, to);
-    }
-
-    public DamageTotals damageTotals(LocalDate from, LocalDate to) {
-        return jdbc.queryForObject("""
-                SELECT COUNT(*), COALESCE(SUM("ConfirmedAmount"), 0)
-                FROM efikas.damage_record
-                WHERE "CreatedAt" >= ?::date AND "CreatedAt" < (?::date + 1)
-                """, (rs, row) -> new DamageTotals(rs.getLong(1), money(rs.getBigDecimal(2))), from, to);
-    }
 
     public ReservationTotals reservationTotals(LocalDate from, LocalDate to) {
         return jdbc.queryForObject("""
@@ -254,8 +230,7 @@ public class AnalyticsReadRepository {
         return value == null ? ZERO : value;
     }
 
-    public record FinancialTotals(BigDecimal revenue, BigDecimal expenses, BigDecimal obligation,
+    public record FinancialTotals(BigDecimal revenue, BigDecimal obligation,
                                   long reservationCount, BigDecimal paid, BigDecimal unpaid) {}
-    public record DamageTotals(long count, BigDecimal confirmedAmount) {}
     public record ReservationTotals(long reservationCount, long occupiedNights, long capacityNights) {}
 }

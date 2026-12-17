@@ -29,7 +29,6 @@ class B16AnalyticsReadIntegrationTest {
     @Autowired ApartmentService apartments;
     @Autowired ReservationService reservations;
     @Autowired PaymentService payments;
-    @Autowired OperationalExpenseService expenseCategories;
     @Autowired WorkforceAvailabilityService workforce;
     @MockitoBean S3Service storage;
 
@@ -39,18 +38,14 @@ class B16AnalyticsReadIntegrationTest {
         LocalDate to = LocalDate.of(2098, 2, 3);
 
         var financial = analytics.financialTotals(from, to);
-        var damages = analytics.damageTotals(from, to);
         var reservations = analytics.reservationTotals(from, to);
 
         assertThat(financial.revenue()).isEqualByComparingTo(BigDecimal.ZERO);
-        assertThat(financial.expenses()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(financial.paid()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(financial.unpaid()).isEqualByComparingTo(BigDecimal.ZERO);
-        assertThat(damages.confirmedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(reservations.occupiedNights()).isZero();
         assertThat(analytics.dailyTrend(from, to)).hasSize(3).allSatisfy(point -> {
             assertThat(point.revenue()).isNotNull().isEqualByComparingTo(BigDecimal.ZERO);
-            assertThat(point.operationalExpenses()).isNotNull().isEqualByComparingTo(BigDecimal.ZERO);
         });
         assertThat(analytics.occupancyByApartmentType(from, to))
                 .allSatisfy(row -> assertThat(row.occupancyPercentage()).isNotNull());
@@ -131,8 +126,6 @@ class B16AnalyticsReadIntegrationTest {
         payments.reverse(included.reservationId(), reversed.paymentId(),
                 new ReversePaymentRequest("Reversed test payment"), agent.getEmail());
 
-        var category = expenseCategories.createCategory(manager.getEmail(),
-                new CreateExpenseCategoryRequest("B16 category " + suffix(), null));
         var cleaning = specializations.findAll().stream()
                 .filter(item -> item.getCode().equals("CLEANING")).findFirst().orElseThrow();
         AppUser blockedWorker = worker("blocked", cleaning);
@@ -151,23 +144,6 @@ class B16AnalyticsReadIntegrationTest {
                      "ServiceSaleRevenue", "TotalRevenue", "VatAmount")
                     VALUES (?, ?, ?, 'B16 revenue', 120.25, 120.25, 0.00)
                     """, included.reservationId(), "B16-" + suffix(), from.plusDays(1));
-            jdbc.update("""
-                    INSERT INTO efikas.operational_expense
-                    ("ExpenseCategoryId", "Name", "Amount", "ExpenseDate", "CreatedBy", "CreatedAt")
-                    VALUES (?, 'Included', 80.10, ?, ?, CURRENT_TIMESTAMP),
-                           (?, 'Voided', 20.00, ?, ?, CURRENT_TIMESTAMP)
-                    """, category.expenseCategoryId(), from, agent.getUserId(),
-                    category.expenseCategoryId(), from, agent.getUserId());
-            jdbc.update("""
-                    UPDATE efikas.operational_expense SET "VoidedBy" = ?, "VoidedAt" = CURRENT_TIMESTAMP,
-                    "VoidReason" = 'Voided test expense' WHERE "Name" = 'Voided' AND "ExpenseDate" = ?
-                    """, manager.getUserId(), from);
-            jdbc.update("""
-                    INSERT INTO efikas.damage_record
-                    ("ApartmentId", "Title", "Description", "ConfirmedAmount", "CreatedBy", "CreatedAt",
-                     "UpdatedBy", "UpdatedAt") VALUES (?, 'B16 damage', 'Analytics damage', 33.33,
-                     ?, ?::date + interval '12 hours', ?, ?::date + interval '12 hours')
-                    """, first.apartmentId(), agent.getUserId(), from, agent.getUserId(), from);
 
             long blockedTask = task(cleaning.getSpecializationId(), first.apartmentId(), blockedWorker.getUserId(),
                     agent.getUserId(), "BLOCKED", "MANUAL", null, from);
@@ -201,13 +177,11 @@ class B16AnalyticsReadIntegrationTest {
 
         var financial = analytics.financialTotals(from, to);
         assertThat(financial.revenue()).isEqualByComparingTo("120.25");
-        assertThat(financial.expenses()).isEqualByComparingTo("80.10");
         assertThat(financial.paid()).isEqualByComparingTo("150.00");
         assertThat(financial.unpaid()).isEqualByComparingTo("150.00");
         assertThat(financial.obligation()).isEqualByComparingTo("300.00");
         assertThat(analytics.dailyTrend(from, to)).extracting("revenue")
                 .containsExactly(new BigDecimal("0"), new BigDecimal("120.25"), new BigDecimal("0"));
-        assertThat(analytics.damageTotals(from, to).confirmedAmount()).isEqualByComparingTo("33.33");
 
         var typeOccupancy = analytics.occupancyByApartmentType(from, to).stream()
                 .filter(row -> row.apartmentType().equals(type.name())).findFirst().orElseThrow();
