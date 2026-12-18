@@ -29,6 +29,7 @@ import { parsePositiveId } from "@/src/util/idParams";
 import { reservationOfferService, reservationSalesQueryKeys } from "@/src/api/services/reservationSalesService";
 import { ReservationContactFields } from "./ReservationContactFields";
 import { ReservationPriceBreakdown } from "./ReservationPriceBreakdown";
+import { canConfirmWithQuote, extrasKey, orderSelectedExtras, selectedExtrasAvailable } from "./bookingQuotePolicy";
 import { BookingField, BookingFieldErrorsProvider, BookingInput, firstOnScreen, quantityField, serverField, useBookingFieldErrors } from "./bookingFieldErrors";
 
 type FormStep = 1 | 2 | 3;
@@ -75,7 +76,8 @@ export default function ReservationCreateScreen() {
     fieldErrors.show(field, message);
     return null;
   };
-  const [acceptedQuote, setAcceptedQuote] = useState<{ key: string; price: ReservationPricing }>();
+  /** `extras` are the services and quantities the price was calculated for, exactly as they were sent. */
+  const [acceptedQuote, setAcceptedQuote] = useState<{ key: string; price: ReservationPricing; extras: string }>();
   const [loadedWaitlistId, setLoadedWaitlistId] = useState<number>();
   const waitlist = useQuery({
     queryKey: [...waitlistQueryKey, "detail", waitlistId],
@@ -124,9 +126,13 @@ export default function ReservationCreateScreen() {
   const apartmentTypes = useApartmentTypes();
   const bookingCatalog = useBookingCatalog();
   // Selected services in the order the form shows them (catalogue order), not the order they were ticked.
-  const orderedExtraServiceIds = useMemo(() => (bookingCatalog.data?.extraServices ?? [])
-    .map((service) => service.extraServiceId)
-    .filter((id) => selectedExtraServiceIds.includes(id)), [bookingCatalog.data?.extraServices, selectedExtraServiceIds]);
+  // A selected service missing from the catalogue is kept at the end, never dropped silently: the request then
+  // still matches what was calculated, and the server rejects it if it was deactivated.
+  const catalogExtraServiceIds = useMemo(() => (bookingCatalog.data?.extraServices ?? [])
+    .map((service) => service.extraServiceId), [bookingCatalog.data?.extraServices]);
+  const orderedExtraServiceIds = useMemo(() => orderSelectedExtras(catalogExtraServiceIds, selectedExtraServiceIds),
+    [catalogExtraServiceIds, selectedExtraServiceIds]);
+  const loadedCatalogIds = bookingCatalog.data ? catalogExtraServiceIds : undefined;
   // Names of services seen in earlier catalogue responses, so a service that disappears can still be named.
   const knownExtraServiceNames = useRef(new Map<number, string>());
   const [removedExtrasNotice, setRemovedExtrasNotice] = useState("");
@@ -172,7 +178,14 @@ export default function ReservationCreateScreen() {
   const quoteKey = JSON.stringify([selectedApartment?.apartmentId, checkInDate, checkOutDate, adultCount, childCount,
     normalizedNightlyRate, ratePlanId, stayPackageId, selectedExtraServiceIds, extraQuantities, promotionCode, voucherCode,
     normalizedDepositRequired, depositDeadline, note, contact, waitlistId]);
-  const reviewedPrice = acceptedQuote?.key === quoteKey ? acceptedQuote.price : undefined;
+  // A calculation stops counting as soon as a selected service leaves the catalogue, even before the
+  // effect below removes it, so confirmation is blocked in that render too.
+  const reviewedPrice = acceptedQuote?.key === quoteKey && selectedExtrasAvailable(loadedCatalogIds, selectedExtraServiceIds)
+    ? acceptedQuote.price : undefined;
+  const quoteConfirms = (request: { extraServices?: { extraServiceId: number; quantity: number }[] }) => canConfirmWithQuote({
+    quote: acceptedQuote, currentKey: quoteKey, requestExtras: request.extraServices,
+    catalogIds: loadedCatalogIds, selectedIds: selectedExtraServiceIds,
+  });
 
   useEffect(() => {
     setSelectedApartment(undefined);
@@ -354,11 +367,12 @@ export default function ReservationCreateScreen() {
       return;
     }
     setFormError("");
-    if (!confirm || !reviewedPrice) {
+    // Confirm only what was calculated: the services in the request must be exactly the quoted ones.
+    if (!confirm || !reviewedPrice || !quoteConfirms(request)) {
       setAcceptedQuote(undefined);
       quoteReservation.mutate(request, {
         onSuccess: (price) => {
-          setAcceptedQuote({ key: quoteKey, price });
+          setAcceptedQuote({ key: quoteKey, price, extras: extrasKey(request.extraServices) });
           setRemovedExtrasNotice("");
         },
         onError: handleConflict,
@@ -383,6 +397,10 @@ export default function ReservationCreateScreen() {
   const saveOffer = () => {
     const request = buildRequest();
     if (!request) {
+      return;
+    }
+    if (!reviewedPrice || !quoteConfirms(request)) {
+      submit(false);
       return;
     }
     setFormError("");
