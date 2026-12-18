@@ -175,7 +175,7 @@
       "review": "Calculate and review offer",
       "reviewTitle": "Offer to confirm",
       "contactRequired": "Enter the booking holder and at least one contact. A walk-in only needs a name.",
-      "invalidEmail": "Enter a valid email address.", "fieldRejected": "Check the highlighted field.",
+      "invalidEmail": "Enter a valid email address.", "fieldRejected": "Check the highlighted field.", "extrasRemoved": "Removed from the reservation because it is no longer available: {{names}}. The previous calculation was discarded; calculate the price again.",
       "referenceRequired": "Enter the Booking.com or Expedia reference.",
       "invalidTime": "Use the HH:mm format for expected arrival and departure.",
       "overrideReasonRequired": "Enter the reason for the custom rate.",

@@ -127,6 +127,25 @@ export default function ReservationCreateScreen() {
   const orderedExtraServiceIds = useMemo(() => (bookingCatalog.data?.extraServices ?? [])
     .map((service) => service.extraServiceId)
     .filter((id) => selectedExtraServiceIds.includes(id)), [bookingCatalog.data?.extraServices, selectedExtraServiceIds]);
+  // Names of services seen in earlier catalogue responses, so a service that disappears can still be named.
+  const knownExtraServiceNames = useRef(new Map<number, string>());
+  const [removedExtrasNotice, setRemovedExtrasNotice] = useState("");
+  useEffect(() => {
+    const services = bookingCatalog.data?.extraServices;
+    if (!services) return;
+    services.forEach((service) => knownExtraServiceNames.current.set(service.extraServiceId, service.name));
+    const available = new Set(services.map((service) => service.extraServiceId));
+    const removed = selectedExtraServiceIds.filter((id) => !available.has(id));
+    if (removed.length === 0) return;
+    // A manager deactivated a selected service: drop it, discard the old calculation and say which one went.
+    setSelectedExtraServiceIds((current) => current.filter((id) => available.has(id)));
+    setExtraQuantities((current) => Object.fromEntries(Object.entries(current).filter(([id]) => available.has(Number(id)))));
+    setAcceptedQuote(undefined);
+    const names = removed.map((id) => knownExtraServiceNames.current.get(id) ?? `#${id}`).join(", ");
+    const message = t("reservationWorkflow.booking.extrasRemoved", { names });
+    setRemovedExtrasNotice(message);
+    setFormError(message);
+  }, [bookingCatalog.data?.extraServices, selectedExtraServiceIds, t]);
   const createReservation = useCreateReservation();
   const quoteReservation = useMutation({ mutationFn: reservationWorkflowService.quote });
   const createOffer = useMutation({ mutationFn: reservationOfferService.create });
@@ -227,6 +246,17 @@ export default function ReservationCreateScreen() {
         fail("deposit", t("reservationWorkflow.booking.depositExceedsTotal"));
         break;
       default: {
+        const serverMessage: string = isAxiosError(error) ? error.response?.data?.message ?? "" : "";
+        if (/extra service is inactive/i.test(serverMessage)) {
+          // Deactivated while this form was open: reload the catalogue, which drops the service and explains why.
+          void bookingCatalog.refetch().then((result) => {
+            const active = new Set((result.data?.extraServices ?? []).map((service) => service.extraServiceId));
+            if (selectedExtraServiceIds.every((id) => active.has(id))) {
+              setFormError(getUserFacingErrorMessage(error, t("reservationWorkflow.errors.create")));
+            }
+          });
+          break;
+        }
         // A rejected field from server validation is shown on that field, the first one on screen first.
         const violations: { field?: string }[] = isAxiosError(error) ? error.response?.data?.violations ?? [] : [];
         const fields = violations.map((violation) => serverField(violation.field, orderedExtraServiceIds))
@@ -327,7 +357,10 @@ export default function ReservationCreateScreen() {
     if (!confirm || !reviewedPrice) {
       setAcceptedQuote(undefined);
       quoteReservation.mutate(request, {
-        onSuccess: (price) => setAcceptedQuote({ key: quoteKey, price }),
+        onSuccess: (price) => {
+          setAcceptedQuote({ key: quoteKey, price });
+          setRemovedExtrasNotice("");
+        },
         onError: handleConflict,
       });
       return;
@@ -468,6 +501,7 @@ export default function ReservationCreateScreen() {
               onSaveOffer={saveOffer}
               offerActionLabel={offerId ? t("reservationSales.offers.saveAsOption") : t("reservationSales.offers.saveAsOffer")}
               contactFields={<ReservationContactFields value={contact} onChange={setContact} customRate={hasCustomRate} />}
+              removedExtrasNotice={removedExtrasNotice}
               reviewedPrice={reviewedPrice}
               onNightlyRateChange={setNightlyRate}
               onPromotionCodeChange={setPromotionCode}
@@ -554,7 +588,7 @@ function AvailabilityStep({ apartments, selectedApartmentId, isLoading, isError,
   </View>;
 }
 
-function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, childCount, nightlyRate, ratePlans, selectedRatePlanId, onRatePlanChange, stayPackages, selectedStayPackageId, onStayPackageChange, extraServices, selectedExtraServiceIds, extraQuantities, onExtraQuantityChange, onToggleExtraService, promotionCode, voucherCode, depositRequired, depositDeadline, onDepositDeadlineChange, note, locale, isSubmitting, offerMode, onSaveOffer, offerActionLabel, contactFields, reviewedPrice, onNightlyRateChange, onPromotionCodeChange, onVoucherCodeChange, onDepositRequiredChange, onNoteChange, onBack, onSubmit }: {
+function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, childCount, nightlyRate, ratePlans, selectedRatePlanId, onRatePlanChange, stayPackages, selectedStayPackageId, onStayPackageChange, extraServices, selectedExtraServiceIds, extraQuantities, onExtraQuantityChange, onToggleExtraService, promotionCode, voucherCode, depositRequired, depositDeadline, onDepositDeadlineChange, note, locale, isSubmitting, offerMode, onSaveOffer, offerActionLabel, contactFields, reviewedPrice, onNightlyRateChange, onPromotionCodeChange, onVoucherCodeChange, onDepositRequiredChange, onNoteChange, onBack, onSubmit, removedExtrasNotice }: {
   apartment: AvailableApartment; checkInDate: string; checkOutDate: string; adultCount: number; childCount: number; nightlyRate: string;
   ratePlans: RatePlan[]; selectedRatePlanId?: number; onRatePlanChange: (value: number) => void;
   stayPackages: StayPackage[]; selectedStayPackageId?: number; onStayPackageChange: (value?: number) => void;
@@ -565,6 +599,7 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
   offerMode: boolean; onSaveOffer: () => void; offerActionLabel: string;
   contactFields: React.ReactNode; reviewedPrice?: ReservationPricing;
   onNightlyRateChange: (value: string) => void; onPromotionCodeChange: (value: string) => void; onVoucherCodeChange: (value: string) => void; onDepositRequiredChange: (value: string) => void; onNoteChange: (value: string) => void; onBack: () => void; onSubmit: () => void;
+  removedExtrasNotice?: string;
 }) {
   const { Colors } = useTheme();
   const { t } = useTranslation();
@@ -597,6 +632,11 @@ function ConfirmationStep({ apartment, checkInDate, checkOutDate, adultCount, ch
         selected={selectedStayPackageId === stayPackage.stayPackageId} onPress={() => onStayPackageChange(stayPackage.stayPackageId)} />)}
     </View>
     <Text style={[styles.fieldLabel, { color: Colors.textSecondary }]}>{t("reservationWorkflow.create.extraServices")}</Text>
+    {removedExtrasNotice ? <View accessibilityRole="alert" accessibilityLiveRegion="polite"
+      style={[styles.footerError, { borderColor: Colors.error }]}>
+      <Icon name="TriangleAlert" size={18} color={Colors.error} />
+      <Text style={{ color: Colors.textPrimary, flex: 1, fontWeight: "600" }}>{removedExtrasNotice}</Text>
+    </View> : null}
     <View style={styles.optionList}>
       {extraServices.map((extraService) => {
         const unit = t(extraService.pricingUnit === "PER_NIGHT" ? "reservationWorkflow.booking.perNight" : "reservationWorkflow.booking.perStay");

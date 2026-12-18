@@ -175,7 +175,7 @@
       "review": "Izračunaj i pregledaj ponudu",
       "reviewTitle": "Ponuda za potvrdu",
       "contactRequired": "Unesite nosioca i bar jedan kontakt. Za gosta koji je već na recepciji dovoljno je ime.",
-      "invalidEmail": "Unesite ispravnu e-mail adresu.", "fieldRejected": "Provjerite označeno polje.",
+      "invalidEmail": "Unesite ispravnu e-mail adresu.", "fieldRejected": "Provjerite označeno polje.", "extrasRemoved": "Uklonjeno iz rezervacije jer više nije dostupno: {{names}}. Prethodni obračun je poništen; izračunajte cijenu ponovo.",
       "referenceRequired": "Unesite broj rezervacije sa Booking.com ili Expedia.",
       "invalidTime": "Za očekivani dolazak i odlazak koristite oblik HH:mm.",
       "overrideReasonRequired": "Unesite razlog promjene cijene noćenja.",
